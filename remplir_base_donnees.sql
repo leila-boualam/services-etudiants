@@ -1,36 +1,64 @@
+
 -- ============================================================================
--- SCRIPT DE REMPLISSAGE CONFORME A LA STRUCTURE DE BASE_DONNEES (2).SQL
--- Base cible : plateforme_demandes
--- Étudiantes : Nassima, Maryam, Samira, Hanane, Leila
+-- NETTOYAGE DES TABLES SANS TRUNCATE
 -- ============================================================================
 
 USE plateforme_demandes;
 
+-- Désactiver temporairement la vérification des clés étrangères
 SET FOREIGN_KEY_CHECKS = 0;
 
--- Vidage des tables existantes pour repartir sur une base propre
-TRUNCATE TABLE historique_demande;
-TRUNCATE TABLE reclamation;
-TRUNCATE TABLE attestation_scolarite;
-TRUNCATE TABLE attestation_reussite;
-TRUNCATE TABLE releve_notes;
-TRUNCATE TABLE convention_stage;
-TRUNCATE TABLE demande;
-TRUNCATE TABLE inscrit_module;
-TRUNCATE TABLE module_prof;
-TRUNCATE TABLE module_filiere;
-TRUNCATE TABLE module;
-TRUNCATE TABLE professeur;
-TRUNCATE TABLE inscription_etudiant;
-TRUNCATE TABLE etudiant;
-TRUNCATE TABLE filiere;
-TRUNCATE TABLE annee_universitaire;
-TRUNCATE TABLE parametre_stage;
-TRUNCATE TABLE parametre_delai;
-TRUNCATE TABLE compte;
-TRUNCATE TABLE service;
+-- Supprimer toutes les données
+DELETE FROM historique_demande;
+DELETE FROM reclamation;
+DELETE FROM attestation_scolarite;
+DELETE FROM attestation_reussite;
+DELETE FROM releve_notes;
+DELETE FROM convention_stage;
+DELETE FROM demande;
+DELETE FROM inscrit_module;
+DELETE FROM module_prof;
+DELETE FROM module_filiere;
+DELETE FROM module;
+DELETE FROM professeur;
+DELETE FROM inscription_etudiant;
+DELETE FROM etudiant;
+DELETE FROM filiere;
+DELETE FROM annee_universitaire;
+DELETE FROM parametre_stage;
+DELETE FROM parametre_delai;
+DELETE FROM compte;
+DELETE FROM service;
 
+-- Réinitialiser les compteurs AUTO_INCREMENT
+ALTER TABLE historique_demande AUTO_INCREMENT = 1;
+ALTER TABLE reclamation AUTO_INCREMENT = 1;
+ALTER TABLE attestation_scolarite AUTO_INCREMENT = 1;
+ALTER TABLE attestation_reussite AUTO_INCREMENT = 1;
+ALTER TABLE releve_notes AUTO_INCREMENT = 1;
+ALTER TABLE convention_stage AUTO_INCREMENT = 1;
+ALTER TABLE demande AUTO_INCREMENT = 1;
+ALTER TABLE inscrit_module AUTO_INCREMENT = 1;
+ALTER TABLE module_prof AUTO_INCREMENT = 1;
+ALTER TABLE module_filiere AUTO_INCREMENT = 1;
+ALTER TABLE module AUTO_INCREMENT = 1;
+ALTER TABLE professeur AUTO_INCREMENT = 1;
+ALTER TABLE inscription_etudiant AUTO_INCREMENT = 1;
+ALTER TABLE etudiant AUTO_INCREMENT = 1;
+ALTER TABLE filiere AUTO_INCREMENT = 1;
+ALTER TABLE annee_universitaire AUTO_INCREMENT = 1;
+ALTER TABLE parametre_stage AUTO_INCREMENT = 1;
+ALTER TABLE parametre_delai AUTO_INCREMENT = 1;
+ALTER TABLE compte AUTO_INCREMENT = 1;
+ALTER TABLE service AUTO_INCREMENT = 1;
+
+-- Réactiver les clés étrangères
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- ============================================================================
+-- LES INSERTIONS COMMENCENT ICI
+-- ============================================================================
+
 
 -- ============================================================================
 -- 1. SERVICES (Colonnes : id_service, code, nom_service)
