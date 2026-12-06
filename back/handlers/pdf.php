@@ -184,6 +184,11 @@ SQL;
     return null;
 }
 
+function pdf_e(?string $value): string
+{
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
 function generate_document_pdf(array $request, ?string $documentType, PDO $pdo): string
 {
     $logoPath = __DIR__ . '/../../frontend/src/assets/logo.png';
@@ -211,43 +216,46 @@ function generate_document_pdf(array $request, ?string $documentType, PDO $pdo):
             $bodyHtml = '<p>Document non reconnu</p>';
     }
 
+    $titleRef = pdf_e((string)($request['numero_reference'] ?? ''));
+
     return <<<HTML
 <!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Document {$request['numero_reference']}</title>
+    <title>Document {$titleRef}</title>
     <style>
         @page { margin: 15mm; size: A4 portrait; }
         body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 11pt; color: #111; line-height: 1.5; margin: 0; padding: 0; }
         .header { text-align: center; margin-bottom: 25px; }
-        .official-header { margin-bottom: 25px; padding-bottom: 12px; border-bottom: 2px solid #1e3a8a; }
-        .official-header table { width: 100%; }
-        .official-header-logo { width: 20%; text-align: center; }
-        .official-header-logo img { max-width: 70px; max-height: 65px; }
-        .official-header-text { width: 80%; text-align: center; }
-        .header-title { font-weight: bold; font-size: 12pt; text-transform: uppercase; color: #1e3a8a; }
-        .header-sub { font-size: 10pt; color: #4b5563; }
-        .reference-row { margin-top: 10px; text-align: right; }
-        .reference-badge { display: inline-block; padding: 4px 10px; border: 1px solid #1e3a8a; border-radius: 12px; color: #1e3a8a; font-size: 9pt; font-weight: bold; }
-        .doc-title { text-align: center; margin: 25px 0; font-size: 16pt; font-weight: bold; text-decoration: underline; letter-spacing: 1px; color: #0f172a; }
-        .info-table { width: 100%; border-collapse: separate; border-spacing: 0 8px; margin: 15px 0; font-size: 11pt; }
+        .official-header { margin-bottom: 22px; padding-bottom: 12px; border-bottom: 2px solid #1e3a8a; }
+        .official-header table { width: 100%; border-collapse: collapse; }
+        .official-header-logo { width: 18%; text-align: center; vertical-align: middle; }
+        .official-header-logo img { max-width: 68px; max-height: 64px; }
+        .official-header-text { width: 82%; text-align: center; vertical-align: middle; }
+        .header-title { font-weight: bold; font-size: 12pt; text-transform: uppercase; color: #1e3a8a; letter-spacing: 0.4px; }
+        .header-sub { font-size: 10pt; color: #334155; font-weight: bold; margin-top: 2px; }
+        .reference-row { margin-top: 8px; text-align: right; }
+        .reference-badge { display: inline-block; padding: 3px 10px; border: 1px solid #1e3a8a; border-radius: 12px; background-color: #eff6ff; color: #1e3a8a; font-size: 9pt; font-weight: bold; }
+        .doc-title { text-align: center; margin: 22px 0; font-size: 15.5pt; font-weight: bold; text-decoration: underline; letter-spacing: 0.8px; color: #0f172a; }
+        .info-table { width: 100%; border-collapse: separate; border-spacing: 0 7px; margin: 14px 0; font-size: 11pt; }
         .info-table td.label { width: 35%; font-weight: bold; color: #334155; }
         .info-table td.value { width: 65%; color: #0f172a; }
-        table.data-table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 10pt; }
-        table.data-table th, table.data-table td { border: 1px solid #cbd5e1; padding: 8px 10px; }
-        table.data-table th { background-color: #f1f5f9; text-align: left; font-weight: bold; }
-        .footer { margin-top: 50px; padding-top: 15px; border-top: 1px solid #cbd5e1; font-size: 8pt; color: #64748b; }
-        .footer table { width: 100%; }
-        .signature-block { text-align: center; color: #334155; }
-        .temporary-seal { width: 78px; height: 78px; margin: 4px auto; border: 2px solid #64748b; border-radius: 50%; display: table; text-align: center; color: #475569; font-size: 7pt; font-weight: bold; }
-        .temporary-seal-inner { display: table-cell; vertical-align: middle; }
-        .temporary-seal img { display: block; max-width: 30px; max-height: 30px; margin: 0 auto 2px; }
-        .temporary-seal-label { font-size: 6pt; }
-        .signature-grid { width: 100%; margin-top: 30px; border-collapse: collapse; font-size: 8.5pt; }
+        table.data-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 10pt; }
+        table.data-table th, table.data-table td { border: 1px solid #cbd5e1; padding: 7px 10px; }
+        table.data-table th { background-color: #f1f5f9; text-align: left; font-weight: bold; color: #0f172a; }
+        .footer { margin-top: 38px; padding-top: 14px; border-top: 1px solid #cbd5e1; font-size: 8pt; color: #64748b; }
+        .footer table { width: 100%; border-collapse: collapse; }
+        .signature-block { text-align: center; color: #1e293b; font-size: 9pt; }
+        .official-seal { width: 88px; height: 88px; margin: 6px auto; border: 2px solid #1e3a8a; border-radius: 50%; display: table; text-align: center; color: #1e3a8a; background-color: #f8fafc; }
+        .official-seal-inner { display: table-cell; vertical-align: middle; padding: 4px; }
+        .official-seal-top { display: block; font-size: 5.5pt; font-weight: bold; letter-spacing: 0.5px; text-transform: uppercase; }
+        .official-seal img { display: block; max-width: 26px; max-height: 26px; margin: 2px auto; }
+        .official-seal-bottom { display: block; font-size: 5pt; font-weight: bold; line-height: 1.2; text-transform: uppercase; }
+        .signature-grid { width: 100%; margin-top: 22px; border-collapse: collapse; font-size: 8.5pt; page-break-inside: avoid; }
         .signature-grid td { width: 33.33%; padding: 10px; border: 1px solid #cbd5e1; text-align: center; vertical-align: top; }
-        .stage-articles { margin-top: 18px; font-size: 9.5pt; }
-        .stage-article { margin: 0 0 12px; text-align: justify; page-break-inside: avoid; }
+        .stage-articles { margin-top: 14px; font-size: 9.5pt; }
+        .stage-article { margin: 0 0 10px; text-align: justify; page-break-inside: avoid; }
         .stage-article-title { color: #1e3a8a; font-weight: bold; }
     </style>
 </head>
@@ -260,13 +268,16 @@ HTML;
 
 function generate_official_header(array $r, string $logoUrl): string
 {
-    $reference = htmlspecialchars((string)($r['numero_reference'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $reference = pdf_e((string)($r['numero_reference'] ?? ''));
+    $logoHtml = $logoUrl !== ''
+        ? '<img src="' . $logoUrl . '" alt="Logo ENSA Tétouan" />'
+        : '<strong>ENSA<br/>TÉTOUAN</strong>';
 
     return <<<HTML
     <div class="official-header">
         <table>
             <tr>
-                <td class="official-header-logo"><img src="{$logoUrl}" alt="Logo ENSA Tétouan" /></td>
+                <td class="official-header-logo">{$logoHtml}</td>
                 <td class="official-header-text">
                     <div class="header-title">Université Abdelmalek Essaâdi</div>
                     <div class="header-sub">École Nationale des Sciences Appliquées — ENSA Tétouan</div>
@@ -278,29 +289,67 @@ function generate_official_header(array $r, string $logoUrl): string
 HTML;
 }
 
-function generate_temporary_seal_html(string $logoUrl): string
+function generate_official_seal_html(string $logoUrl, string $serviceLabel = 'SERVICE SCOLARITÉ'): string
 {
+    $serviceEscaped = pdf_e($serviceLabel);
+    $logoImg = $logoUrl !== ''
+        ? '<img src="' . $logoUrl . '" alt="Cachet ENSA Tétouan" />'
+        : '';
+
     return <<<HTML
-    <div class="temporary-seal">
-        <div class="temporary-seal-inner">
-            <img src="{$logoUrl}" alt="Logo ENSA temporaire" />
-            <span class="temporary-seal-label">VISUEL PROVISOIRE<br/>À REMPLACER</span>
+    <div class="official-seal">
+        <div class="official-seal-inner">
+            <span class="official-seal-top">ENSA TÉTOUAN</span>
+            {$logoImg}
+            <span class="official-seal-bottom">{$serviceEscaped}<br/>U.A.E.</span>
         </div>
+    </div>
+HTML;
+}
+
+function generate_official_footer(
+    string $logoUrl,
+    string $signatoryTitle = 'Le Responsable du Service Scolarité',
+    string $sealServiceLabel = 'SERVICE SCOLARITÉ'
+): string {
+    $dateGen = date('d/m/Y');
+    $sealHtml = generate_official_seal_html($logoUrl, $sealServiceLabel);
+    $signatoryEscaped = pdf_e($signatoryTitle);
+
+    return <<<HTML
+    <div class="footer">
+        <table>
+            <tr>
+                <td style="width: 58%; vertical-align: top;">
+                    <strong>ENSA Tétouan</strong> — Avenue de Sebta, Mhannech II — 93002 Tétouan<br/>
+                    Email : contact@ensatetouan.ac.ma | Web : https://ensa-tetouan.ac.ma<br/>
+                    Document officiel généré par la plateforme des services étudiants.
+                </td>
+                <td style="width: 42%; vertical-align: top;">
+                    <div class="signature-block">
+                        Fait à Tétouan, le {$dateGen}
+                        {$sealHtml}
+                        <strong>{$signatoryEscaped}</strong>
+                    </div>
+                </td>
+            </tr>
+        </table>
     </div>
 HTML;
 }
 
 function generate_attestation_scolarite_html(array $r, string $logoUrl): string
 {
-    $nomComplet = strtoupper($r['etu_nom'] . ' ' . $r['etu_prenom']);
-    $dateN = $r['etu_date_naissance'] ? date('d/m/Y', strtotime($r['etu_date_naissance'])) : 'Non spécifiée';
-    $lieuN = $r['etu_lieu_naissance'] ? htmlspecialchars($r['etu_lieu_naissance']) : '';
-    $anneeUniv = $r['asc_annee'] ?? date('Y') . '-' . (date('Y') + 1);
-    $organisme = $r['asc_organisme'] ?? 'Toutes administrations';
-    $filiere = $r['filiere_nom'] ?? 'Classes Préparatoires / Ingénierie';
-    $dateGen = date('d/m/Y');
+    $nomComplet = pdf_e(strtoupper(($r['etu_nom'] ?? '') . ' ' . ($r['etu_prenom'] ?? '')));
+    $dateN = !empty($r['etu_date_naissance']) ? date('d/m/Y', strtotime((string)$r['etu_date_naissance'])) : 'Non spécifiée';
+    $lieuN = pdf_e((string)($r['etu_lieu_naissance'] ?? ''));
+    $apogee = pdf_e((string)($r['etu_apogee'] ?? ''));
+    $cin = pdf_e((string)($r['etu_cin'] ?? ''));
+    $anneeUniv = pdf_e((string)($r['asc_annee'] ?? date('Y') . '-' . (date('Y') + 1)));
+    $organisme = pdf_e((string)($r['asc_organisme'] ?? 'Toutes administrations'));
+    $filiere = pdf_e((string)($r['filiere_nom'] ?? 'Classes Préparatoires / Ingénierie'));
     $headerHtml = generate_official_header($r, $logoUrl);
-    $sealHtml = generate_temporary_seal_html($logoUrl);
+    $footerHtml = generate_official_footer($logoUrl, 'Le Responsable du Service Scolarité', 'SERVICE SCOLARITÉ');
 
     return <<<HTML
     {$headerHtml}
@@ -311,8 +360,8 @@ function generate_attestation_scolarite_html(array $r, string $logoUrl): string
 
     <table class="info-table">
         <tr><td class="label">Nom et Prénom :</td><td class="value"><strong>{$nomComplet}</strong></td></tr>
-        <tr><td class="label">Numéro Apogée :</td><td class="value">{$r['etu_apogee']}</td></tr>
-        <tr><td class="label">C.I.N. :</td><td class="value">{$r['etu_cin']}</td></tr>
+        <tr><td class="label">Numéro Apogée :</td><td class="value">{$apogee}</td></tr>
+        <tr><td class="label">C.I.N. :</td><td class="value">{$cin}</td></tr>
         <tr><td class="label">Date et lieu de naissance :</td><td class="value">{$dateN} à {$lieuN}</td></tr>
         <tr><td class="label">Filière / Niveau :</td><td class="value">{$filiere}</td></tr>
         <tr><td class="label">Année Universitaire :</td><td class="value"><strong>{$anneeUniv}</strong></td></tr>
@@ -324,35 +373,20 @@ function generate_attestation_scolarite_html(array $r, string $logoUrl): string
         La présente attestation lui est délivrée pour servir et valoir ce que de droit.
     </p>
 
-    <div class="footer">
-        <table>
-            <tr>
-                <td style="width: 60%; vertical-align: top;">
-                    <strong>ENSA Tétouan</strong> - Avenue de Sebta, Mhannech II - Tétouan<br/>
-                    Email: contact@ensatetouan.ac.ma | Web: https://ensa-tetouan.ac.ma<br/>
-                </td>
-                <td style="width: 40%; vertical-align: top;">
-                    <div class="signature-block">
-                        Fait à Tétouan, le {$dateGen}
-                        {$sealHtml}
-                        <strong>Le Responsable du Service Scolarité</strong>
-                    </div>
-                </td>
-            </tr>
-        </table>
-    </div>
+    {$footerHtml}
 HTML;
 }
 
 function generate_attestation_reussite_html(array $r, string $logoUrl): string
 {
-    $nomComplet = strtoupper($r['etu_nom'] . ' ' . $r['etu_prenom']);
-    $dateN = $r['etu_date_naissance'] ? date('d/m/Y', strtotime($r['etu_date_naissance'])) : '';
-    $anneeUniv = $r['ar_annee'] ?? (date('Y') - 1) . '-' . date('Y');
-    $filiere = $r['filiere_nom'] ?? 'Génie Informatique';
-    $dateGen = date('d/m/Y');
+    $nomComplet = pdf_e(strtoupper(($r['etu_nom'] ?? '') . ' ' . ($r['etu_prenom'] ?? '')));
+    $dateN = !empty($r['etu_date_naissance']) ? date('d/m/Y', strtotime((string)$r['etu_date_naissance'])) : 'Non spécifiée';
+    $apogee = pdf_e((string)($r['etu_apogee'] ?? ''));
+    $cin = pdf_e((string)($r['etu_cin'] ?? ''));
+    $anneeUniv = pdf_e((string)($r['ar_annee'] ?? (date('Y') - 1) . '-' . date('Y')));
+    $filiere = pdf_e((string)($r['filiere_nom'] ?? 'Génie Informatique'));
     $headerHtml = generate_official_header($r, $logoUrl);
-    $sealHtml = generate_temporary_seal_html($logoUrl);
+    $footerHtml = generate_official_footer($logoUrl, 'Le Responsable du Service Scolarité', 'SERVICE SCOLARITÉ');
 
     return <<<HTML
     {$headerHtml}
@@ -364,7 +398,7 @@ function generate_attestation_reussite_html(array $r, string $logoUrl): string
     <table class="info-table">
         <tr><td class="label">L'étudiant(e) :</td><td class="value"><strong>{$nomComplet}</strong></td></tr>
         <tr><td class="label">Né(e) le :</td><td class="value">{$dateN}</td></tr>
-        <tr><td class="label">N° Apogée / CIN :</td><td class="value">{$r['etu_apogee']} / {$r['etu_cin']}</td></tr>
+        <tr><td class="label">N° Apogée / CIN :</td><td class="value">{$apogee} / {$cin}</td></tr>
         <tr><td class="label">Filière :</td><td class="value">{$filiere}</td></tr>
         <tr><td class="label">Année Universitaire :</td><td class="value"><strong>{$anneeUniv}</strong></td></tr>
     </table>
@@ -373,35 +407,25 @@ function generate_attestation_reussite_html(array $r, string $logoUrl): string
         A satisfait aux conditions d'évaluation et de contrôle continu des connaissances et a validé avec succès l'ensemble des modules prévus par la maquette pédagogique nationale.
     </p>
 
-    <div class="footer">
-        <table>
-            <tr>
-                <td style="width: 60%; vertical-align: top;">
-                    ENSA Tétouan
-                </td>
-                <td style="width: 40%;">
-                    <div class="signature-block">
-                        Fait à Tétouan, le {$dateGen}
-                        {$sealHtml}
-                        <strong>Le Responsable du Service Scolarité</strong>
-                    </div>
-                </td>
-            </tr>
-        </table>
-    </div>
+    {$footerHtml}
 HTML;
 }
 
 function generate_releve_notes_html(array $r, PDO $pdo, string $logoUrl): string
 {
-    $nomComplet = strtoupper($r['etu_nom'] . ' ' . $r['etu_prenom']);
-    $anneeUniv = $r['rn_annee'] ?? date('Y') . '-' . (date('Y') + 1);
-    $semestre = $r['rn_semestre'] ?? 'S1';
-    $semNum = (int)preg_replace('/[^0-9]/', '', $semestre) ?: 1;
-    preg_match('/^(\d{4})/', (string)$anneeUniv, $anneeMatch);
+    $nomComplet = pdf_e(strtoupper(($r['etu_nom'] ?? '') . ' ' . ($r['etu_prenom'] ?? '')));
+    $apogee = pdf_e((string)($r['etu_apogee'] ?? ''));
+    $cin = pdf_e((string)($r['etu_cin'] ?? ''));
+    $filiere = pdf_e((string)($r['filiere_nom'] ?? ''));
+    $anneeUnivRaw = (string)($r['rn_annee'] ?? date('Y') . '-' . (date('Y') + 1));
+    $anneeUniv = pdf_e($anneeUnivRaw);
+    $semestreRaw = (string)($r['rn_semestre'] ?? 'S1');
+    $semestre = pdf_e($semestreRaw);
+    $semNum = (int)preg_replace('/[^0-9]/', '', $semestreRaw) ?: 1;
+    preg_match('/^(\d{4})/', $anneeUnivRaw, $anneeMatch);
     $anneeDebut = isset($anneeMatch[1]) ? (int)$anneeMatch[1] : 0;
     $headerHtml = generate_official_header($r, $logoUrl);
-    $sealHtml = generate_temporary_seal_html($logoUrl);
+    $footerHtml = generate_official_footer($logoUrl, 'Le Responsable du Service Scolarité', 'SERVICE SCOLARITÉ');
 
     // Modules de la filière et de l'année du relevé.
     $stmtM = $pdo->prepare('
@@ -429,8 +453,8 @@ function generate_releve_notes_html(array $r, PDO $pdo, string $logoUrl): string
     foreach ($modules as $m) {
         $n = (float)$m['note'];
         $valide = $n >= 10.0 ? 'Validé' : 'Non Validé';
-        $nomModule = htmlspecialchars((string)$m['nom_module'], ENT_QUOTES, 'UTF-8');
-        $session = htmlspecialchars((string)$m['session'], ENT_QUOTES, 'UTF-8');
+        $nomModule = pdf_e((string)$m['nom_module']);
+        $session = pdf_e((string)$m['session']);
         $rowsHtml .= "<tr><td>{$nomModule}</td><td style='text-align: center;'>" . number_format($n, 2) . "/20</td><td style='text-align: center;'>{$session}</td><td style='text-align: center;'><strong>{$valide}</strong></td></tr>";
     }
     if ($rowsHtml === '') {
@@ -473,9 +497,9 @@ function generate_releve_notes_html(array $r, PDO $pdo, string $logoUrl): string
         ? number_format((float)$resultat['moyenne'], 2)
         : 'Non calculée';
     $mention = $resultat && (int)$resultat['nombre_modules'] > 0
-        ? $resultat['mention']
+        ? pdf_e((string)$resultat['mention'])
         : 'Non calculée';
-    $decisionJury = $resultat['decision_jury'] ?? 'Non Validé';
+    $decisionJury = pdf_e((string)($resultat['decision_jury'] ?? 'Non Validé'));
 
     return <<<HTML
     {$headerHtml}
@@ -483,9 +507,9 @@ function generate_releve_notes_html(array $r, PDO $pdo, string $logoUrl): string
     <div class="doc-title">RELEVÉ DE NOTES ET RÉSULTATS</div>
 
     <table class="info-table">
-        <tr><td class="label">Étudiant :</td><td class="value"><strong>{$nomComplet}</strong> (Apogée: {$r['etu_apogee']} | CIN: {$r['etu_cin']})</td></tr>
+        <tr><td class="label">Étudiant :</td><td class="value"><strong>{$nomComplet}</strong> (Apogée: {$apogee} | CIN: {$cin})</td></tr>
         <tr><td class="label">Semestre / Année :</td><td class="value"><strong>{$semestre}</strong> / {$anneeUniv}</td></tr>
-        <tr><td class="label">Filière :</td><td class="value">{$r['filiere_nom']}</td></tr>
+        <tr><td class="label">Filière :</td><td class="value">{$filiere}</td></tr>
     </table>
 
     <table class="data-table">
@@ -514,49 +538,38 @@ function generate_releve_notes_html(array $r, PDO $pdo, string $logoUrl): string
         </tbody>
     </table>
 
-    <div class="footer">
-        <table>
-            <tr>
-                <td style="width: 60%;">Document officiel généré automatiquement</td>
-                <td style="width: 40%;">
-                    <div class="signature-block">
-                        {$sealHtml}
-                        <strong>Le Responsable du Service Scolarité</strong>
-                    </div>
-                </td>
-            </tr>
-        </table>
-    </div>
+    {$footerHtml}
 HTML;
 }
 
 function generate_convention_stage_html(array $r, string $logoUrl): string
 {
-    $nomComplet = htmlspecialchars(strtoupper($r['etu_nom'] . ' ' . $r['etu_prenom']), ENT_QUOTES, 'UTF-8');
-    $debut = $r['date_debut_stage'] ? date('d/m/Y', strtotime($r['date_debut_stage'])) : 'JJ/MM/AAAA';
-    $fin = $r['date_fin_stage'] ? date('d/m/Y', strtotime($r['date_fin_stage'])) : 'JJ/MM/AAAA';
-    $prof = htmlspecialchars(trim(($r['prof_prenom'] ?? '') . ' ' . ($r['prof_nom'] ?? '')) ?: 'Professeur Référent ENSA', ENT_QUOTES, 'UTF-8');
-    $cin = htmlspecialchars((string)($r['etu_cin'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $numeroApogee = htmlspecialchars((string)($r['etu_apogee'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $nomComplet = pdf_e(strtoupper(($r['etu_nom'] ?? '') . ' ' . ($r['etu_prenom'] ?? '')));
+    $debut = !empty($r['date_debut_stage']) ? date('d/m/Y', strtotime((string)$r['date_debut_stage'])) : 'JJ/MM/AAAA';
+    $fin = !empty($r['date_fin_stage']) ? date('d/m/Y', strtotime((string)$r['date_fin_stage'])) : 'JJ/MM/AAAA';
+    $prof = pdf_e(trim(($r['prof_prenom'] ?? '') . ' ' . ($r['prof_nom'] ?? '')) ?: 'Professeur Référent ENSA');
+    $cin = pdf_e((string)($r['etu_cin'] ?? ''));
+    $numeroApogee = pdf_e((string)($r['etu_apogee'] ?? ''));
     $indemniteStr = !empty($r['indemnite'])
-        ? htmlspecialchars((string)$r['indemnite'], ENT_QUOTES, 'UTF-8') . ' MAD'
+        ? pdf_e((string)$r['indemnite']) . ' MAD'
         : 'Aucune indemnité prévue';
-    $typeStage = htmlspecialchars((string)($r['type_stage'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $sujetStage = htmlspecialchars((string)($r['sujet_stage'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $lieuStage = htmlspecialchars((string)($r['lieu_stage'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $nomEntreprise = htmlspecialchars((string)($r['nom_entreprise'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $secteurEntreprise = htmlspecialchars((string)($r['secteur_entreprise'] ?? 'Non précisé'), ENT_QUOTES, 'UTF-8');
-    $adresseEntreprise = htmlspecialchars((string)($r['adresse_entreprise'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $villeEntreprise = htmlspecialchars((string)($r['ville_pays_entreprise'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $responsableEntreprise = htmlspecialchars((string)($r['nom_responsable_entreprise'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $nomTuteur = htmlspecialchars((string)($r['nom_tuteur'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $fonctionTuteur = htmlspecialchars((string)($r['fonction_tuteur'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $typeStage = pdf_e((string)($r['type_stage'] ?? ''));
+    $sujetStage = pdf_e((string)($r['sujet_stage'] ?? ''));
+    $lieuStage = pdf_e((string)($r['lieu_stage'] ?? ''));
+    $nomEntreprise = pdf_e((string)($r['nom_entreprise'] ?? ''));
+    $secteurEntreprise = pdf_e((string)($r['secteur_entreprise'] ?? 'Non précisé'));
+    $adresseEntreprise = pdf_e((string)($r['adresse_entreprise'] ?? ''));
+    $villeEntreprise = pdf_e((string)($r['ville_pays_entreprise'] ?? ''));
+    $responsableEntreprise = pdf_e((string)($r['nom_responsable_entreprise'] ?? ''));
+    $nomTuteur = pdf_e((string)($r['nom_tuteur'] ?? ''));
+    $fonctionTuteur = pdf_e((string)($r['fonction_tuteur'] ?? ''));
     $assuranceVerifiee = !empty($r['assurance_verifiee']);
     $statutAssurance = $assuranceVerifiee
         ? 'Validée par le service compétent.'
         : 'Non validée. La couverture doit être vérifiée avant le début du stage.';
+    $dateGen = date('d/m/Y');
     $headerHtml = generate_official_header($r, $logoUrl);
-    $sealHtml = generate_temporary_seal_html($logoUrl);
+    $sealHtml = generate_official_seal_html($logoUrl, 'SERVICE DES STAGES');
 
     return <<<HTML
     {$headerHtml}
@@ -614,7 +627,8 @@ function generate_convention_stage_html(array $r, string $logoUrl): string
             <td><strong>L'Entreprise d'Accueil</strong><br/><br/><br/>{$responsableEntreprise}</td>
             <td>
                 <div class="signature-block">
-                    <strong>Pour l'ENSA Tétouan</strong>
+                    <strong>Pour l'ENSA Tétouan</strong><br/>
+                    <span style="font-size: 7.5pt; color: #64748b;">Fait à Tétouan, le {$dateGen}</span>
                     {$sealHtml}
                     <strong>Le Directeur de l'ENSA Tétouan<br/>(Service des Stages)</strong>
                 </div>
