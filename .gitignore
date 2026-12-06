@@ -1,42 +1,46 @@
 # Dependencies
-vendor/
-node_modules/
+frontend/vendor/
+frontend/node_modules/
 backend/vendor/
-vendor/
-composer.lock
-package-lock.json
-yarn.lock
-pnpm-lock.yaml
+frontend/vendor/
+frontend/composer.lock
+frontend/package-lock.json
+frontend/yarn.lock
+frontend/pnpm-lock.yaml
 
 # Build outputs
-dist/
-dist-ssr/
-build/
-*.local
+frontend/dist/
+frontend/dist-ssr/
+frontend/build/
+frontend/*.local
 
 # Logs
-logs/
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+frontend/logs/
+frontend/*.log
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+frontend/pnpm-debug.log*
+frontend/lerna-debug.log*
 
+back/_probe_*.php
+back/_strip_dup_handlers.php
+back/dompdf_log.html
+back/config.php
 # Environment variables
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-backend/email_config.php
+frontend/.env
+frontend/.env.local
+frontend/.env.development.local
+frontend/.env.test.local
+frontend/.env.production.local
+back/email_config.php
 
 # Vite
-.vite/
-.vite-cache/
+frontend/.vite/
+frontend/.vite-cache/
 
 # IDE / Editor
-.vscode/*
+frontend/.vscode/*
 !.vscode/extensions.json
 .idea/
 *.swp
