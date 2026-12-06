@@ -1,0 +1,165 @@
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { CheckCircle2, Clock3, FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { UnifiedRequestForm } from "@/components/forms/UnifiedRequestForm";
+import RequestTracker from "@/components/forms/RequestTracker";
+
+function RequestIllustration() {
+  return (
+    <div
+      aria-hidden="true"
+      className="relative mx-auto h-[420px] w-full max-w-[700px] sm:h-[520px] lg:h-[620px]"
+    >
+      <div className="absolute inset-y-4 right-0 w-[78%] rounded-[42%_0_0_42%] bg-[#1554e9] sm:inset-y-0" />
+      <div className="absolute left-[5%] top-[15%] h-[58%] w-[47%] rotate-[-8deg] rounded-xl bg-slate-100 p-5 text-slate-900 shadow-2xl sm:left-[7%] sm:top-[17%]">
+        <p className="text-xs font-bold text-blue-700 sm:text-sm">Attestation de scolarité</p>
+        <div className="mt-5 space-y-2.5">
+          <div className="h-2 rounded-full bg-slate-300" />
+          <div className="h-2 w-4/5 rounded-full bg-slate-200" />
+          <div className="h-2 w-11/12 rounded-full bg-slate-200" />
+          <div className="h-2 w-3/5 rounded-full bg-slate-200" />
+        </div>
+      </div>
+      <div className="absolute right-[2%] top-[18%] h-[56%] w-[42%] rotate-[8deg] rounded-xl bg-slate-100 p-5 text-slate-900 shadow-2xl sm:right-[4%] sm:top-[19%]">
+        <p className="text-xs font-bold text-blue-700 sm:text-sm">Convention de stage</p>
+        <div className="mt-5 space-y-2.5">
+          <div className="h-2 rounded-full bg-slate-300" />
+          <div className="h-2 w-4/5 rounded-full bg-slate-200" />
+          <div className="h-2 w-11/12 rounded-full bg-slate-200" />
+          <div className="h-2 w-3/5 rounded-full bg-slate-200" />
+        </div>
+      </div>
+      <div className="absolute left-[20%] top-[35%] h-[57%] w-[40%] rotate-[-3deg] rounded-xl bg-white p-5 text-slate-900 shadow-2xl sm:left-[22%] sm:top-[35%]">
+        <p className="text-xs font-bold text-blue-700 sm:text-sm">Relevé de notes</p>
+        <div className="mt-5 space-y-2.5">
+          <div className="h-2 rounded-full bg-slate-300" />
+          <div className="h-2 w-4/5 rounded-full bg-slate-200" />
+          <div className="h-2 w-11/12 rounded-full bg-slate-200" />
+          <div className="h-2 w-3/5 rounded-full bg-slate-200" />
+          <div className="mt-6 flex items-center gap-2 text-[10px] font-medium text-slate-500 sm:text-xs">
+            <FileText className="h-4 w-4 text-blue-600" />
+            Documents étudiants
+          </div>
+        </div>
+      </div>
+      <div className="absolute right-[13%] top-[9%] z-10 h-[76%] w-[46%] rounded-[2.4rem] border-[7px] border-[#11131a] bg-white p-2 shadow-2xl sm:right-[15%] sm:top-[8%] sm:h-[82%] sm:w-[42%] sm:rounded-[2.8rem] sm:border-[9px] lg:h-[84%] lg:w-[40%]">
+        <div className="h-full overflow-hidden rounded-[1.8rem] bg-white">
+          <div className="bg-blue-700 px-3 py-5 text-center text-white sm:px-4 sm:py-7">
+            <p className="text-sm font-bold sm:text-base">Mes demandes</p>
+            <p className="mt-1 text-[9px] text-blue-100 sm:text-[10px]">Un suivi simple et rapide</p>
+          </div>
+          <div className="space-y-2.5 p-2.5 sm:space-y-3 sm:p-3">
+            <div className="rounded-xl border border-slate-200 p-2.5 sm:p-3">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[9px] font-semibold text-slate-800 sm:text-[11px]">Relevé de notes</p>
+                <Clock3 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+              </div>
+              <div className="mt-2 h-1.5 rounded-full bg-slate-200">
+                <div className="h-1.5 w-2/5 rounded-full bg-blue-600" />
+              </div>
+              <p className="mt-1 text-[8px] text-slate-500 sm:text-[9px]">En attente</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 p-2.5 sm:p-3">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[9px] font-semibold text-slate-800 sm:text-[11px]">Attestation</p>
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              </div>
+              <div className="mt-2 h-1.5 rounded-full bg-emerald-600" />
+              <p className="mt-1 text-[8px] text-slate-500 sm:text-[9px]">Traitée</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 p-2.5 sm:p-3">
+              <p className="text-[9px] font-semibold text-slate-800 sm:text-[11px]">Convention de stage</p>
+              <div className="mt-2 h-1.5 rounded-full bg-slate-200" />
+              <p className="mt-1 text-[8px] text-slate-500 sm:text-[9px]">Suivi disponible</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute bottom-[10%] left-[6%] h-2.5 w-16 rotate-[-30deg] rounded-full bg-sky-400 sm:bottom-[9%] sm:left-[4%] sm:h-3 sm:w-24" />
+      <div className="absolute right-[6%] top-[5%] h-2.5 w-10 rotate-[-35deg] rounded-full bg-amber-400 sm:right-[7%] sm:top-[4%] sm:h-3 sm:w-14" />
+    </div>
+  );
+}
+
+const Index = () => {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!location.hash) return;
+    const sectionId = decodeURIComponent(location.hash.slice(1));
+    window.requestAnimationFrame(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
+    });
+  }, [location.hash]);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <section className="relative isolate overflow-hidden bg-[#0d0f17] py-12 text-white sm:py-16 lg:min-h-[calc(100vh-4rem)] lg:py-12">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.08] [background-image:radial-gradient(#9fb9ff_1px,transparent_1px)] [background-size:28px_28px]" />
+        <div className="container relative grid items-center gap-8 lg:min-h-[calc(100vh-6rem)] lg:grid-cols-[1fr_1.05fr] lg:gap-4">
+          <div className="z-10 max-w-2xl py-4 sm:py-8 lg:py-12">
+            <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-400/30 bg-blue-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-200 sm:text-sm">
+              Espace étudiant · ENSA Tétouan
+            </p>
+            <h1 className="max-w-2xl font-sans text-4xl font-bold leading-[1.1] tracking-tight text-white sm:text-5xl lg:text-6xl">
+              Vos documents administratifs,{" "}
+              <span className="text-blue-400">sans faire la queue</span>
+            </h1>
+            <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
+              Demandez une attestation de scolarité, une attestation de réussite,
+              un relevé de notes ou une convention de stage, puis suivez votre
+              demande jusqu’à sa réception.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Button
+                asChild
+                className="h-12 rounded-full bg-blue-600 px-7 text-base font-semibold text-white shadow-lg shadow-blue-950/30 hover:bg-blue-500"
+              >
+                <Link to="/#formulaire">Faire une demande</Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="h-12 rounded-full border-2 border-blue-600 bg-transparent px-7 text-base font-semibold text-blue-300 hover:bg-blue-600/10 hover:text-white"
+              >
+                <Link to="/#suivi">Suivre ma demande</Link>
+              </Button>
+            </div>
+          </div>
+          <RequestIllustration />
+        </div>
+      </section>
+
+      <section id="suivi" className="scroll-mt-20 bg-background py-12 sm:py-16">
+        <div className="container max-w-2xl">
+          <RequestTracker />
+        </div>
+      </section>
+
+      <section id="formulaire" className="scroll-mt-20 bg-muted/30 py-14 sm:py-20">
+        <div className="container">
+          <div className="mx-auto mb-8 max-w-2xl text-center">
+            <h2 className="font-sans text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              Faire une demande
+            </h2>
+            <p className="mt-3 text-muted-foreground">
+              Complétez les informations nécessaires pour envoyer votre demande.
+            </p>
+          </div>
+          <UnifiedRequestForm />
+        </div>
+      </section>
+
+      <footer className="border-t border-border bg-background py-7">
+        <div className="container text-center">
+          <p className="text-sm text-muted-foreground">
+            © 2025 Espace Étudiant · Portail des documents scolaires
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export default Index;
