@@ -28,6 +28,7 @@ SELECT
   e.date_naissance AS etu_date_naissance,
   e.lieu_naissance AS etu_lieu_naissance,
   f.nom_filiere AS filiere_nom,
+  ie.assurance_payee AS assurance_verifiee,
   ar.annee_universitaire AS ar_annee,
   rn.annee_universitaire AS rn_annee,
   rn.semestre AS rn_semestre,
@@ -118,6 +119,7 @@ SELECT
   e.date_naissance AS etu_date_naissance,
   e.lieu_naissance AS etu_lieu_naissance,
   f.nom_filiere AS filiere_nom,
+  ie.assurance_payee AS assurance_verifiee,
   ar.annee_universitaire AS ar_annee,
   rn.annee_universitaire AS rn_annee,
   rn.semestre AS rn_semestre,
@@ -244,6 +246,9 @@ function generate_document_pdf(array $request, ?string $documentType, PDO $pdo):
         .temporary-seal-label { font-size: 6pt; }
         .signature-grid { width: 100%; margin-top: 30px; border-collapse: collapse; font-size: 8.5pt; }
         .signature-grid td { width: 33.33%; padding: 10px; border: 1px solid #cbd5e1; text-align: center; vertical-align: top; }
+        .stage-articles { margin-top: 18px; font-size: 9.5pt; }
+        .stage-article { margin: 0 0 12px; text-align: justify; page-break-inside: avoid; }
+        .stage-article-title { color: #1e3a8a; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -393,30 +398,84 @@ function generate_releve_notes_html(array $r, PDO $pdo, string $logoUrl): string
     $anneeUniv = $r['rn_annee'] ?? date('Y') . '-' . (date('Y') + 1);
     $semestre = $r['rn_semestre'] ?? 'S1';
     $semNum = (int)preg_replace('/[^0-9]/', '', $semestre) ?: 1;
+    preg_match('/^(\d{4})/', (string)$anneeUniv, $anneeMatch);
+    $anneeDebut = isset($anneeMatch[1]) ? (int)$anneeMatch[1] : 0;
     $headerHtml = generate_official_header($r, $logoUrl);
     $sealHtml = generate_temporary_seal_html($logoUrl);
 
-    // Modules
+    // Modules de la filière et de l'année du relevé.
     $stmtM = $pdo->prepare('
         SELECT m.nom_module, im.note, im.session
         FROM inscrit_module im
         JOIN module m ON m.id_module = im.id_module
         JOIN module_filiere mf ON mf.id_module = m.id_module
-        WHERE im.id_etudiant = :etu AND mf.semestre = :sem
+        JOIN inscription_etudiant ie
+            ON ie.id_etudiant = im.id_etudiant
+            AND ie.id_filiere = mf.id_filiere
+        JOIN annee_universitaire au ON au.id_annee = ie.id_annee
+        WHERE im.id_etudiant = :etu
+            AND mf.semestre = :sem
+            AND au.annee_debut = :annee_debut
+            AND im.note IS NOT NULL
     ');
-    $stmtM->execute([':etu' => $r['id_etudiant'], ':sem' => $semNum]);
+    $stmtM->execute([
+        ':etu' => $r['id_etudiant'],
+        ':sem' => $semNum,
+        ':annee_debut' => $anneeDebut,
+    ]);
     $modules = $stmtM->fetchAll();
 
     $rowsHtml = '';
-    $totalNotes = 0;
-    $count = count($modules);
     foreach ($modules as $m) {
         $n = (float)$m['note'];
-        $totalNotes += $n;
         $valide = $n >= 10.0 ? 'Validé' : 'Non Validé';
-        $rowsHtml .= "<tr><td>" . htmlspecialchars($m['nom_module']) . "</td><td style='text-align: center;'>" . number_format($n, 2) . "/20</td><td style='text-align: center;'>{$m['session']}</td><td style='text-align: center;'><strong>$valide</strong></td></tr>";
+        $nomModule = htmlspecialchars((string)$m['nom_module'], ENT_QUOTES, 'UTF-8');
+        $session = htmlspecialchars((string)$m['session'], ENT_QUOTES, 'UTF-8');
+        $rowsHtml .= "<tr><td>{$nomModule}</td><td style='text-align: center;'>" . number_format($n, 2) . "/20</td><td style='text-align: center;'>{$session}</td><td style='text-align: center;'><strong>{$valide}</strong></td></tr>";
     }
-    $moyenne = $count > 0 ? number_format($totalNotes / $count, 2) : '15.00';
+    if ($rowsHtml === '') {
+        $rowsHtml = '<tr><td colspan="4" style="text-align: center;">Aucune note enregistrée pour ce semestre.</td></tr>';
+    }
+
+    $stmtResult = $pdo->prepare('
+        SELECT
+            AVG(im.note) AS moyenne,
+            CASE
+                WHEN AVG(im.note) >= 16.0 THEN \'Très Bien\'
+                WHEN AVG(im.note) >= 14.0 THEN \'Bien\'
+                WHEN AVG(im.note) >= 12.0 THEN \'Assez Bien\'
+                WHEN AVG(im.note) >= 10.0 THEN \'Passable\'
+                ELSE \'Insuffisant\'
+            END AS mention,
+            CASE
+                WHEN AVG(im.note) >= 10.0 THEN \'Semestre Validé\'
+                ELSE \'Non Validé\'
+            END AS decision_jury,
+            COUNT(im.id_module) AS nombre_modules
+        FROM inscrit_module im
+        JOIN module_filiere mf ON mf.id_module = im.id_module
+        JOIN inscription_etudiant ie
+            ON ie.id_etudiant = im.id_etudiant
+            AND ie.id_filiere = mf.id_filiere
+        JOIN annee_universitaire au ON au.id_annee = ie.id_annee
+        WHERE im.id_etudiant = :etu
+            AND mf.semestre = :sem
+            AND au.annee_debut = :annee_debut
+            AND im.note IS NOT NULL
+    ');
+    $stmtResult->execute([
+        ':etu' => $r['id_etudiant'],
+        ':sem' => $semNum,
+        ':annee_debut' => $anneeDebut,
+    ]);
+    $resultat = $stmtResult->fetch();
+    $moyenne = $resultat && $resultat['moyenne'] !== null
+        ? number_format((float)$resultat['moyenne'], 2)
+        : 'Non calculée';
+    $mention = $resultat && (int)$resultat['nombre_modules'] > 0
+        ? $resultat['mention']
+        : 'Non calculée';
+    $decisionJury = $resultat['decision_jury'] ?? 'Non Validé';
 
     return <<<HTML
     {$headerHtml}
@@ -441,9 +500,16 @@ function generate_releve_notes_html(array $r, PDO $pdo, string $logoUrl): string
         <tbody>
             {$rowsHtml}
             <tr style="background: #f8fafc; font-weight: bold;">
-                <td>Moyenne du Semestre</td>
-                <td style="text-align: center;">{$moyenne}/20</td>
-                <td colspan="2" style="text-align: center;">ADMIS(E)</td>
+                <td>Moyenne / 20</td>
+                <td colspan="3" style="text-align: center;">{$moyenne}</td>
+            </tr>
+            <tr style="background: #f8fafc; font-weight: bold;">
+                <td>Mention</td>
+                <td colspan="3" style="text-align: center;">{$mention}</td>
+            </tr>
+            <tr style="background: #f8fafc; font-weight: bold;">
+                <td>Décision du jury</td>
+                <td colspan="3" style="text-align: center;">{$decisionJury}</td>
             </tr>
         </tbody>
     </table>
@@ -466,36 +532,86 @@ HTML;
 
 function generate_convention_stage_html(array $r, string $logoUrl): string
 {
-    $nomComplet = strtoupper($r['etu_nom'] . ' ' . $r['etu_prenom']);
+    $nomComplet = htmlspecialchars(strtoupper($r['etu_nom'] . ' ' . $r['etu_prenom']), ENT_QUOTES, 'UTF-8');
     $debut = $r['date_debut_stage'] ? date('d/m/Y', strtotime($r['date_debut_stage'])) : 'JJ/MM/AAAA';
     $fin = $r['date_fin_stage'] ? date('d/m/Y', strtotime($r['date_fin_stage'])) : 'JJ/MM/AAAA';
-    $prof = trim(($r['prof_prenom'] ?? '') . ' ' . ($r['prof_nom'] ?? '')) ?: 'Professeur Référent ENSA';
-    $indemniteStr = !empty($r['indemnite']) ? $r['indemnite'] . ' MAD' : 'Non rémunéré';
+    $prof = htmlspecialchars(trim(($r['prof_prenom'] ?? '') . ' ' . ($r['prof_nom'] ?? '')) ?: 'Professeur Référent ENSA', ENT_QUOTES, 'UTF-8');
+    $cin = htmlspecialchars((string)($r['etu_cin'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $numeroApogee = htmlspecialchars((string)($r['etu_apogee'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $indemniteStr = !empty($r['indemnite'])
+        ? htmlspecialchars((string)$r['indemnite'], ENT_QUOTES, 'UTF-8') . ' MAD'
+        : 'Aucune indemnité prévue';
+    $typeStage = htmlspecialchars((string)($r['type_stage'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $sujetStage = htmlspecialchars((string)($r['sujet_stage'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $lieuStage = htmlspecialchars((string)($r['lieu_stage'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $nomEntreprise = htmlspecialchars((string)($r['nom_entreprise'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $secteurEntreprise = htmlspecialchars((string)($r['secteur_entreprise'] ?? 'Non précisé'), ENT_QUOTES, 'UTF-8');
+    $adresseEntreprise = htmlspecialchars((string)($r['adresse_entreprise'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $villeEntreprise = htmlspecialchars((string)($r['ville_pays_entreprise'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $responsableEntreprise = htmlspecialchars((string)($r['nom_responsable_entreprise'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $nomTuteur = htmlspecialchars((string)($r['nom_tuteur'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $fonctionTuteur = htmlspecialchars((string)($r['fonction_tuteur'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $assuranceVerifiee = !empty($r['assurance_verifiee']);
+    $statutAssurance = $assuranceVerifiee
+        ? 'Validée par le service compétent.'
+        : 'Non validée. La couverture doit être vérifiée avant le début du stage.';
     $headerHtml = generate_official_header($r, $logoUrl);
     $sealHtml = generate_temporary_seal_html($logoUrl);
 
     return <<<HTML
     {$headerHtml}
 
-    <div class="doc-title">CONVENTION DE STAGE ({$r['type_stage']})</div>
+    <div class="doc-title">CONVENTION DE STAGE ({$typeStage})</div>
 
     <p style="font-size: 9.5pt; text-align: justify;">
-        Entre l'École Nationale des Sciences Appliquées de Tétouan, représentée par son Directeur, et l'organisme d'accueil <strong>{$r['nom_entreprise']}</strong> ({$r['secteur_entreprise']}), situé à {$r['adresse_entreprise']} ({$r['ville_pays_entreprise']}), représenté par {$r['nom_responsable_entreprise']}, il a été convenu ce qui suit concernant le stage de l'étudiant :
+        Entre l'École Nationale des Sciences Appliquées de Tétouan et l'organisme d'accueil
+        <strong>{$nomEntreprise}</strong> ({$secteurEntreprise}), situé à {$adresseEntreprise}
+        ({$villeEntreprise}), représenté par {$responsableEntreprise}, il a été convenu ce qui suit
+        concernant le stage de l'étudiant(e) :
     </p>
 
     <table class="info-table" style="font-size: 9.5pt;">
-        <tr><td class="label">Stagiaire :</td><td class="value"><strong>{$nomComplet}</strong> (CIN: {$r['etu_cin']}, Apogée: {$r['etu_apogee']})</td></tr>
-        <tr><td class="label">Type & Période :</td><td class="value">Stage {$r['type_stage']} du <strong>{$debut}</strong> au <strong>{$fin}</strong></td></tr>
-        <tr><td class="label">Sujet du stage :</td><td class="value"><strong>{$r['sujet_stage']}</strong></td></tr>
-        <tr><td class="label">Lieu & Indemnité :</td><td class="value">{$r['lieu_stage']} | {$indemniteStr}</td></tr>
-        <tr><td class="label">Tuteur Entreprise :</td><td class="value">{$r['nom_tuteur']} ({$r['fonction_tuteur']})</td></tr>
-        <tr><td class="label">Encadrant Pédagogique :</td><td class="value">{$prof}</td></tr>
+        <tr><td class="label">Stagiaire :</td><td class="value"><strong>{$nomComplet}</strong> (CIN: {$cin}, Apogée: {$numeroApogee})</td></tr>
     </table>
+
+    <div class="stage-articles">
+        <div class="stage-article">
+            <span class="stage-article-title">Article 1 — Objet :</span>
+            le stage de type {$typeStage} porte sur <strong>{$sujetStage}</strong> et se déroule
+            au sein de {$nomEntreprise}, à {$lieuStage}. Il vise à compléter la formation de
+            l'étudiant(e) par une expérience pratique en milieu professionnel.
+        </div>
+        <div class="stage-article">
+            <span class="stage-article-title">Article 2 — Durée :</span>
+            le stage est prévu du <strong>{$debut}</strong> au <strong>{$fin}</strong>.
+            Toute modification de cette période doit être convenue par les parties.
+        </div>
+        <div class="stage-article">
+            <span class="stage-article-title">Article 3 — Encadrement :</span>
+            le stagiaire est suivi dans l'organisme d'accueil par
+            <strong>{$nomTuteur}</strong> ({$fonctionTuteur}) et par l'encadrant pédagogique
+            de l'ENSA Tétouan, <strong>{$prof}</strong>. Les encadrants assurent le suivi du
+            déroulement du stage.
+        </div>
+        <div class="stage-article">
+            <span class="stage-article-title">Article 4 — Indemnité :</span>
+            l'indemnité de stage prévue est de <strong>{$indemniteStr}</strong>.
+        </div>
+        <div class="stage-article">
+            <span class="stage-article-title">Article 5 — Assurance vérifiée :</span>
+            <strong>{$statutAssurance}</strong>
+        </div>
+        <div class="stage-article">
+            <span class="stage-article-title">Article 6 — Évaluation :</span>
+            le stage fait l'objet d'une évaluation pédagogique par l'ENSA Tétouan, tenant
+            compte du déroulement du stage et de l'appréciation de l'organisme d'accueil.
+        </div>
+    </div>
 
     <table class="signature-grid">
         <tr>
             <td><strong>L'Étudiant(e)</strong><br/><br/><br/>{$nomComplet}</td>
-            <td><strong>L'Entreprise d'Accueil</strong><br/><br/><br/>{$r['nom_responsable_entreprise']}</td>
+            <td><strong>L'Entreprise d'Accueil</strong><br/><br/><br/>{$responsableEntreprise}</td>
             <td>
                 <div class="signature-block">
                     <strong>Pour l'ENSA Tétouan</strong>
