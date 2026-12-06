@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 require __DIR__ . '/Database.php';
 require __DIR__ . '/helpers.php';
+if (!defined('BACKEND_DIR')) {
+    define('BACKEND_DIR', __DIR__);
+}
 require_once __DIR__ . '/handlers/pdf.php';
+require_once __DIR__ . '/handlers/demandes.php';
+require_once __DIR__ . '/handlers/emails.php';
 
 // Charger les dépendances Composer si disponibles
 if (file_exists(__DIR__ . '/vendor/autoload.php')) {
@@ -165,150 +170,8 @@ switch (true) {
         send_error('Route not found: ' . $path, 404);
 }
 
-// ----------------------------------------------------
-// Handlers Demandes
-// ----------------------------------------------------
-
-function handle_get_requests(PDO $pdo): void
-{
-    try {
-        $serviceFilter = $_GET['service'] ?? null;
-        $whereSql = "";
-        if ($serviceFilter === 'SCOLARITE') {
-            $whereSql = "WHERE d.type_document IN ('attestation_scolarite', 'attestation_reussite', 'releve_notes')";
-        } elseif ($serviceFilter === 'CONVENTION_STAGE') {
-            $whereSql = "WHERE d.type_document = 'convention_stage'";
-        }
-
-        $sql = <<<SQL
-SELECT 
-  d.id_demande,
-  d.numero_reference,
-  d.type_document,
-  d.statut,
-  d.motif,
-  d.date_demande,
-  d.id_etudiant,
-  e.email AS etu_email,
-  e.numero_apogee AS etu_apogee,
-  e.cin AS etu_cin,
-  e.nom AS etu_nom,
-  e.prenom AS etu_prenom,
-  e.date_naissance AS etu_date_naissance,
-  e.lieu_naissance AS etu_lieu_naissance,
-  ie.niveau AS etu_niveau,
-  ie.assurance_payee,
-  ie.frais_payes,
-  ie.resultats_publies,
-  ie.deliberation_terminee,
-  f.nom_filiere AS filiere_nom,
-  ar.annee_universitaire AS ar_annee,
-  rn.annee_universitaire AS rn_annee,
-  rn.semestre AS rn_semestre,
-  asc_tab.annee_universitaire AS asc_annee,
-  asc_tab.organisme_destinataire AS asc_organisme,
-  asc_tab.nombre_exemplaires AS asc_exemplaires,
-  cs.id_convention,
-  cs.sujet_stage,
-  cs.type_stage,
-  cs.date_debut_stage,
-  cs.date_fin_stage,
-  cs.lieu_stage,
-  cs.indemnite,
-  cs.nom_entreprise,
-  cs.secteur_entreprise,
-  cs.adresse_entreprise,
-  cs.ville_pays_entreprise,
-  cs.nom_responsable_entreprise,
-  cs.email_responsable_entreprise,
-  cs.telephone_responsable_entreprise,
-  cs.nom_tuteur,
-  cs.fonction_tuteur,
-  cs.accord_encadrant,
-  cs.id_prof,
-  p.nom AS prof_nom,
-  p.prenom AS prof_prenom
-FROM demande d
-JOIN etudiant e ON e.id_etudiant = d.id_etudiant
-LEFT JOIN inscription_etudiant ie ON ie.id_etudiant = e.id_etudiant 
-    AND ie.id_annee = (SELECT MAX(id_annee) FROM inscription_etudiant WHERE id_etudiant = e.id_etudiant)
-LEFT JOIN filiere f ON f.id_filiere = ie.id_filiere
-LEFT JOIN attestation_reussite ar ON ar.id_demande = d.id_demande
-LEFT JOIN releve_notes rn ON rn.id_demande = d.id_demande
-LEFT JOIN attestation_scolarite asc_tab ON asc_tab.id_demande = d.id_demande
-LEFT JOIN convention_stage cs ON cs.id_demande = d.id_demande
-LEFT JOIN professeur p ON p.id_prof = cs.id_prof
-$whereSql
-ORDER BY d.date_demande DESC
-SQL;
-
-        $stmt = $pdo->query($sql);
-        $rows = $stmt->fetchAll();
-    } catch (\PDOException $e) {
-        error_log('Erreur récupération demandes: ' . $e->getMessage());
-        send_error('Erreur lors de la récupération des demandes: ' . $e->getMessage(), 500);
-    }
-
-    $payload = array_map(function ($row) {
-        $docType = map_document_type($row['type_document']);
-        $status = map_status($row['statut']);
-
-        $academicYear = $row['ar_annee'] ?? $row['rn_annee'] ?? $row['asc_annee'];
-        $isStage = ($row['type_document'] === 'convention_stage');
-
-        return [
-            'id' => (string)$row['id_demande'],
-            'referenceNumber' => $row['numero_reference'],
-            'studentId' => (string)$row['id_etudiant'],
-            'documentType' => $docType,
-            'status' => $status,
-            'serviceCode' => $isStage ? 'CONVENTION_STAGE' : 'SCOLARITE',
-            'serviceName' => $isStage ? 'Service des Stages' : 'Service Scolarité',
-            'rejectionReason' => $row['motif'],
-            'createdAt' => $row['date_demande'],
-            'processedAt' => ($status === 'accepted' || $status === 'rejected') ? $row['date_demande'] : null,
-            'academicYear' => $academicYear,
-            'semester' => $row['rn_semestre'],
-            'targetOrganization' => $row['asc_organisme'],
-            'copiesCount' => $row['asc_exemplaires'] ? (int)$row['asc_exemplaires'] : 1,
-            'stageType' => $row['type_stage'],
-            'stageLocation' => $row['lieu_stage'],
-            'indemnity' => $row['indemnite'],
-            'companyName' => $row['nom_entreprise'],
-            'companySector' => $row['secteur_entreprise'],
-            'companyAddress' => $row['adresse_entreprise'],
-            'companyCityCountry' => $row['ville_pays_entreprise'],
-            'supervisorName' => $row['nom_responsable_entreprise'],
-            'supervisorEmail' => $row['email_responsable_entreprise'],
-            'supervisorPhone' => $row['telephone_responsable_entreprise'],
-            'tutorName' => $row['nom_tuteur'],
-            'tutorFunction' => $row['fonction_tuteur'],
-            'academicApproval' => (bool)$row['accord_encadrant'],
-            'stageStartDate' => $row['date_debut_stage'],
-            'stageEndDate' => $row['date_fin_stage'],
-            'stageSubject' => $row['sujet_stage'],
-            'academicSupervisor' => trim(($row['prof_prenom'] ?? '') . ' ' . ($row['prof_nom'] ?? '')) ?: null,
-            'academicSupervisorId' => $row['id_prof'] ? (string)$row['id_prof'] : null,
-            'serviceCode' => ($docType === 'convention_stage') ? 'CONVENTION_STAGE' : 'SCOLARITE',
-            'student' => [
-                'id' => (string)$row['id_etudiant'],
-                'email' => $row['etu_email'],
-                'apogee' => $row['etu_apogee'],
-                'cin' => $row['etu_cin'],
-                'firstName' => $row['etu_prenom'],
-                'lastName' => $row['etu_nom'],
-                'filiere' => $row['filiere_nom'],
-                'niveau' => $row['etu_niveau'],
-                'assurancePayee' => (bool)$row['assurance_payee'],
-                'fraisPayes' => (bool)$row['frais_payes'],
-                'resultatsPublies' => (bool)$row['resultats_publies'],
-                'deliberationTerminee' => (bool)$row['deliberation_terminee'],
-            ],
-        ];
-    }, $rows);
-
-    send_json($payload);
-}
+// Lecture, statut et historique des demandes : back/handlers/demandes.php
+// (chargé plus haut). La création reste ici.
 
 function handle_create_request(PDO $pdo): void
 {
@@ -471,11 +334,12 @@ function handle_create_request(PDO $pdo): void
                 'Date' => date('d/m/Y H:i'),
             ];
             $tableHtml = format_request_details_table($details);
+            $serviceLabel = ($docType === 'convention_stage') ? 'Service des Stages' : 'Service Scolarité';
             $msgHtml = "<p>Bonjour " . htmlspecialchars($student['prenom'] . ' ' . $student['nom']) . ",</p>"
                      . "<p>Votre demande a été enregistrée avec succès sous la référence <strong>$referenceNumber</strong>.</p>"
                      . $tableHtml
-                     . "<p>Le service traitera votre dossier dans les meilleurs délais.</p>";
-            send_email_to_student($student['email'], $subject, $msgHtml, true);
+                     . "<p>Le {$serviceLabel} traitera votre dossier dans les meilleurs délais.</p>";
+            send_email_to_student($student['email'], $subject, $msgHtml, true, null, $serviceLabel);
         }
     } catch (\Throwable $e) {
         error_log('Erreur envoi email confirmation: ' . $e->getMessage());
@@ -484,179 +348,11 @@ function handle_create_request(PDO $pdo): void
     send_json(['ok' => true, 'id' => (string)$idDemande, 'referenceNumber' => $referenceNumber], 201);
 }
 
-function handle_update_request_status(PDO $pdo, string $id): void
-{
-    $input = json_decode(file_get_contents('php://input'), true);
-    if (!isset($input['status'])) {
-        send_error('Statut requis', 400);
-    }
 
-    $frontendStatus = $input['status']; // 'accepted', 'rejected', 'pending'
-    $dbStatus = map_status_to_db($frontendStatus);
-    $adminId = !empty($input['adminId']) ? (int)$input['adminId'] : null;
-    $motif = !empty($input['rejectionReason']) ? trim($input['rejectionReason']) : null;
 
-    if ($dbStatus === 'Refusée' && empty($motif)) {
-        $motif = 'Demande non conforme aux critères requis.';
-    }
 
-    $stmtCheck = $pdo->prepare('SELECT d.*, e.email, e.prenom, e.nom FROM demande d JOIN etudiant e ON e.id_etudiant = d.id_etudiant WHERE d.id_demande = :id');
-    $stmtCheck->execute([':id' => $id]);
-    $demande = $stmtCheck->fetch();
-    if (!$demande) {
-        send_error('Demande introuvable', 404);
-    }
 
-    // Séparation stricte des responsabilités (Rapport de Conception - Figure 1 & Section 3)
-    if ($adminId) {
-        $stmtC = $pdo->prepare('
-            SELECT c.*, s.code AS service_code 
-            FROM compte c 
-            LEFT JOIN service s ON s.id_service = c.id_service 
-            WHERE c.id_compte = :id
-        ');
-        $stmtC->execute([':id' => $adminId]);
-        $compte = $stmtC->fetch();
-
-        if ($compte && $compte['role'] === 'AGENT') {
-            $isStage = ($demande['type_document'] === 'convention_stage');
-            if ($isStage && $compte['service_code'] !== 'CONVENTION_STAGE') {
-                send_error("Accès refusé : Le traitement des conventions de stage est réservé au Service des Stages.", 403);
-            }
-            if (!$isStage && $compte['service_code'] !== 'SCOLARITE') {
-                send_error("Accès refusé : Le traitement des attestations et relevés de notes est réservé au Service Scolarité.", 403);
-            }
-        }
-    }
-
-    $pdo->beginTransaction();
-    try {
-        $stmtUp = $pdo->prepare('UPDATE demande SET statut = :statut, motif = :motif WHERE id_demande = :id');
-        $stmtUp->execute([
-            ':statut' => $dbStatus,
-            ':motif' => ($dbStatus === 'Refusée') ? $motif : null,
-            ':id' => $id,
-        ]);
-
-        // Historique
-        $action = ($dbStatus === 'Traitée') ? 'VALIDATION' : (($dbStatus === 'Refusée') ? 'REFUS' : 'REOUVERTURE');
-        $commentaire = ($dbStatus === 'Refusée') ? "Motif de refus: $motif" : "Statut passé à $dbStatus";
-
-        $stmtHist = $pdo->prepare('
-            INSERT INTO historique_demande (id_demande, id_compte, action, commentaire, date_action)
-            VALUES (:demande, :compte, :action, :comm, NOW())
-        ');
-        $stmtHist->execute([
-            ':demande' => $id,
-            ':compte' => $adminId,
-            ':action' => $action,
-            ':comm' => $commentaire,
-        ]);
-
-        $pdo->commit();
-    } catch (\Throwable $e) {
-        $pdo->rollBack();
-        error_log('Erreur mise à jour statut: ' . $e->getMessage());
-        send_error('Erreur mise à jour statut: ' . $e->getMessage(), 500);
-    }
-
-    // Traitement automatique email
-    try {
-        if (file_exists(__DIR__ . '/EmailService.php')) {
-            require_once __DIR__ . '/EmailService.php';
-            $ref = $demande['numero_reference'];
-            $docLabel = document_type_label($demande['type_document']);
-
-            if ($dbStatus === 'Traitée') {
-                $subject = "Votre document est prêt - Référence $ref";
-                $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel a été traitée avec succès. Veuillez trouver ci-joint votre document en format PDF.\n\nCordialement,\nService Scolarité ENSA Tétouan";
-                $attachment = generate_pdf_attachment($pdo, $id);
-                $resEmail = send_email_to_student($demande['email'], $subject, $message, true, $attachment);
-
-                $pdo->prepare('INSERT INTO historique_demande (id_demande, id_compte, action, commentaire, date_action) VALUES (:d, :c, "ENVOI", :comm, NOW())')
-                    ->execute([
-                        ':d' => $id,
-                        ':c' => $adminId,
-                        ':comm' => 'Email avec pièce jointe ' . ($resEmail['sent'] ? 'envoyé avec succès' : 'échec envoi'),
-                    ]);
-            } elseif ($dbStatus === 'Refusée') {
-                $subject = "Information concernant votre demande - Référence $ref";
-                $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel a été refusée pour le motif suivant :\n$motif\n\nPour toute réclamation, vous pouvez utiliser l'espace dédié sur la plateforme.\n\nCordialement,\nService Scolarité ENSA Tétouan";
-                send_email_to_student($demande['email'], $subject, $message, true);
-            }
-        }
-    } catch (\Throwable $e) {
-        error_log('Erreur envoi email automatique: ' . $e->getMessage());
-    }
-
-    send_json(['ok' => true]);
-}
-
-function handle_get_request_history(PDO $pdo, string $id): void
-{
-    try {
-        $stmt = $pdo->prepare('
-            SELECT h.*, c.nom, c.prenom, c.role, s.nom_service
-            FROM historique_demande h
-            LEFT JOIN compte c ON c.id_compte = h.id_compte
-            LEFT JOIN service s ON s.id_service = c.id_service
-            WHERE h.id_demande = :id
-            ORDER BY h.date_action DESC
-        ');
-        $stmt->execute([':id' => $id]);
-        $rows = $stmt->fetchAll();
-
-        $history = array_map(function ($r) {
-            $actor = 'Système';
-            if ($r['nom']) {
-                $actor = trim($r['prenom'] . ' ' . $r['nom']) . ' (' . $r['role'] . ')';
-            }
-            return [
-                'id' => (int)$r['id_historique'],
-                'requestId' => (string)$r['id_demande'],
-                'action' => $r['action'],
-                'comment' => $r['commentaire'],
-                'accountName' => $actor,
-                'date' => $r['date_action'],
-            ];
-        }, $rows);
-
-        send_json($history);
-    } catch (\PDOException $e) {
-        send_error('Erreur historique: ' . $e->getMessage(), 500);
-    }
-}
-
-function handle_send_email(PDO $pdo, string $id): void
-{
-    $input = json_decode(file_get_contents('php://input'), true);
-    $stmt = $pdo->prepare('SELECT d.*, e.email, e.nom, e.prenom FROM demande d JOIN etudiant e ON e.id_etudiant = d.id_etudiant WHERE d.id_demande = :id');
-    $stmt->execute([':id' => $id]);
-    $request = $stmt->fetch();
-    if (!$request) {
-        send_error('Demande introuvable', 404);
-    }
-
-    $to = $request['email'];
-    $subject = $input['subject'] ?? ("Mise à jour concernant votre demande " . $request['numero_reference']);
-    $message = $input['message'] ?? ("Bonjour " . $request['prenom'] . " " . $request['nom'] . ",\n\nVotre demande " . $request['numero_reference'] . " a le statut : " . $request['statut']);
-
-    $attachment = null;
-    if ($request['statut'] === 'Traitée') {
-        $attachment = generate_pdf_attachment($pdo, $id);
-    }
-
-    $sent = false;
-    $msg = 'EmailService non configuré';
-    if (file_exists(__DIR__ . '/EmailService.php')) {
-        require_once __DIR__ . '/EmailService.php';
-        $res = send_email_to_student($to, $subject, $message, true, $attachment);
-        $sent = $res['sent'];
-        $msg = $res['message'];
-    }
-
-    send_json(['ok' => true, 'email' => $to, 'sent' => $sent, 'message' => $msg]);
-}
+// Envoi manuel d'e-mail / relance N2 : back/handlers/emails.php (chargé plus haut).
 
 // ----------------------------------------------------
 // Handlers Réclamations
@@ -872,9 +568,10 @@ function handle_respond_to_complaint(PDO $pdo, string $id): void
     try {
         if (file_exists(__DIR__ . '/EmailService.php')) {
             require_once __DIR__ . '/EmailService.php';
+            $serviceLabel = ($complaint['type_document'] === 'convention_stage') ? 'Service des Stages' : 'Service Scolarité';
             $subject = "Réponse à votre réclamation - " . $complaint['numero_reference'];
-            $msg = "Bonjour {$complaint['prenom']} {$complaint['nom']},\n\nVoici la suite donnée à votre réclamation concernant : {$complaint['objet']}\n\nRésultat : $resultat\n\nRéponse du service :\n" . trim($input['response']) . "\n\nCordialement,\nService Scolarité ENSA Tétouan";
-            send_email_to_student($complaint['email'], $subject, $msg, true);
+            $msg = "Bonjour {$complaint['prenom']} {$complaint['nom']},\n\nVoici la suite donnée à votre réclamation concernant : {$complaint['objet']}\n\nRésultat : $resultat\n\nRéponse du service :\n" . trim($input['response']) . "\n\nCordialement,\n{$serviceLabel} — ENSA Tétouan";
+            send_email_to_student($complaint['email'], $subject, $msg, true, null, $serviceLabel);
         }
     } catch (\Throwable $e) {
         error_log('Erreur envoi email réponse: ' . $e->getMessage());
