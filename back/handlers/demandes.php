@@ -281,12 +281,15 @@ function handle_update_request_status(PDO $pdo, string $id): void
             require_once BACKEND_DIR . '/EmailService.php';
             $ref = $demande['numero_reference'];
             $docLabel = document_type_label($demande['type_document']);
+            $serviceLabel = ($demande['type_document'] === 'convention_stage')
+                ? 'Service des Stages'
+                : 'Service Scolarité';
 
             if ($dbStatus === 'Traitée') {
                 $subject = "Votre document est prêt - Référence $ref";
-                $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel a été traitée avec succès. Veuillez trouver ci-joint votre document en format PDF.\n\nCordialement,\nService Scolarité ENSA Tétouan";
+                $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel (référence $ref) a été traitée avec succès. Veuillez trouver ci-joint votre document en format PDF.\n\nCordialement,\n{$serviceLabel} — ENSA Tétouan";
                 $attachment = generate_pdf_attachment($pdo, $id);
-                $resEmail = send_email_to_student($demande['email'], $subject, $message, true, $attachment);
+                $resEmail = send_email_to_student($demande['email'], $subject, $message, true, $attachment, $serviceLabel);
 
                 $pdo->prepare('INSERT INTO historique_demande (id_demande, id_compte, action, commentaire, date_action) VALUES (:d, :c, "ENVOI", :comm, NOW())')
                     ->execute([
@@ -296,8 +299,8 @@ function handle_update_request_status(PDO $pdo, string $id): void
                     ]);
             } elseif ($dbStatus === 'Refusée') {
                 $subject = "Information concernant votre demande - Référence $ref";
-                $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel a été refusée pour le motif suivant :\n$motif\n\nPour toute réclamation, vous pouvez utiliser l'espace dédié sur la plateforme.\n\nCordialement,\nService Scolarité ENSA Tétouan";
-                $resEmail = send_email_to_student($demande['email'], $subject, $message, true);
+                $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel (référence $ref) a été refusée pour le motif suivant :\n$motif\n\nPour toute réclamation, vous pouvez utiliser l'espace dédié sur la plateforme.\n\nCordialement,\n{$serviceLabel} — ENSA Tétouan";
+                $resEmail = send_email_to_student($demande['email'], $subject, $message, true, null, $serviceLabel);
 
                 $pdo->prepare('INSERT INTO historique_demande (id_demande, id_compte, action, commentaire, date_action) VALUES (:d, :c, "ENVOI", :comm, NOW())')
                     ->execute([
