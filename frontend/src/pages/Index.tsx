@@ -93,6 +93,12 @@ function RequestIllustration() {
 const Index = () => {
   const location = useLocation();
   const [selectedRequest, setSelectedRequest] = useState<DocumentType | null>(null);
+  const [isRequestPanelOpen, setIsRequestPanelOpen] = useState(false);
+
+  const openRequestPanel = (documentType?: DocumentType) => {
+    setSelectedRequest(documentType ?? null);
+    setIsRequestPanelOpen(true);
+  };
 
   useEffect(() => {
     if (!location.hash) return;
@@ -153,10 +159,11 @@ const Index = () => {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button
-                asChild
+                type="button"
                 className="h-12 rounded-full bg-blue-600 px-7 text-base font-semibold text-white shadow-lg shadow-blue-950/30 hover:bg-blue-500"
+                onClick={() => openRequestPanel()}
               >
-                <Link to="/#formulaire">Faire une demande</Link>
+                Faire une demande
               </Button>
               <Button
                 asChild
@@ -199,7 +206,7 @@ const Index = () => {
                   type="button"
                   variant="outline"
                   className="mt-4 w-full border-primary text-primary hover:bg-primary/10"
-                  onClick={() => setSelectedRequest(type)}
+                  onClick={() => openRequestPanel(type)}
                 >
                   Demander
                 </Button>
@@ -210,8 +217,9 @@ const Index = () => {
       </section>
 
       <Sheet
-        open={selectedRequest !== null}
+        open={isRequestPanelOpen}
         onOpenChange={(open) => {
+          setIsRequestPanelOpen(open);
           if (!open) setSelectedRequest(null);
         }}
       >
@@ -224,13 +232,11 @@ const Index = () => {
             </SheetDescription>
           </SheetHeader>
           <div className="px-6 py-6">
-            {selectedRequest && (
-              <UnifiedRequestForm
-                key={selectedRequest}
-                initialDocumentType={selectedRequest}
-                compact
-              />
-            )}
+            <UnifiedRequestForm
+              key={selectedRequest ?? "new-request"}
+              initialDocumentType={selectedRequest ?? undefined}
+              compact
+            />
           </div>
         </SheetContent>
       </Sheet>
@@ -241,24 +247,10 @@ const Index = () => {
         </div>
       </section>
 
-      <section id="formulaire" className="scroll-mt-20 bg-muted/30 py-14 sm:py-20">
-        <div className="container">
-          <div className="mx-auto mb-8 max-w-2xl text-center">
-            <h2 className="font-sans text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Faire une demande
-            </h2>
-            <p className="mt-3 text-muted-foreground">
-              Complétez les informations nécessaires pour envoyer votre demande.
-            </p>
-          </div>
-          <UnifiedRequestForm />
-        </div>
-      </section>
-
       <footer className="border-t border-border bg-background py-7">
         <div className="container text-center">
           <p className="text-sm text-muted-foreground">
-            © 2025 Espace Étudiant · Portail des documents scolaires
+            © 2026 Espace Étudiant · Portail des documents scolaires
           </p>
         </div>
       </footer>
