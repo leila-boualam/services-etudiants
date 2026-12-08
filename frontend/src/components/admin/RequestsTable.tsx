@@ -38,6 +38,12 @@ const statusColors = {
 
 const isStage = (request: DocumentRequest) => request.documentType === "convention_stage";
 
+const maskCin = (cin: string) => {
+  if (!cin) return "—";
+  if (cin.length <= 3) return "***";
+  return `${cin.slice(0, 2)}${"*".repeat(Math.max(2, cin.length - 4))}${cin.slice(-2)}`;
+};
+
 function criteriaFor(request: DocumentRequest): Criterion[] {
   const criteria: Criterion[] = [
     { id: "identity", label: "Identité et dossier étudiant vérifiés", source: "Auto", checked: true },
@@ -63,6 +69,7 @@ export function RequestsTable({ requests, showActions = true, enablePagination =
   const [selectedRequest, setSelectedRequest] = useState<DocumentRequest | null>(requests[0] ?? null);
   const [criteria, setCriteria] = useState<Criterion[]>(() => requests[0] ? criteriaFor(requests[0]) : []);
   const [historyItems, setHistoryItems] = useState<RequestHistoryItem[]>([]);
+  const [historySummaries, setHistorySummaries] = useState<Record<string, string>>({});
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [decision, setDecision] = useState<"accept" | "reject" | "reopen" | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
@@ -73,7 +80,7 @@ export function RequestsTable({ requests, showActions = true, enablePagination =
   const previewFrame = useRef<HTMLIFrameElement>(null);
   const pagination = usePagination({ data: requests, itemsPerPage: enablePagination ? itemsPerPage : requests.length || 1 });
   const displayRequests = enablePagination ? pagination.paginatedData : requests;
-  const isReadOnly = currentAdmin?.role === "ADMIN" || historyMode || !showActions;
+  const isReadOnly = currentAdmin?.role === "ADMIN" || (!historyMode && !showActions);
   const hasMissingCriteria = criteria.some((item) => !item.checked);
   const missingCriteria = criteria.filter((item) => !item.checked).map((item) => `- ${item.label}`).join("\n");
 
@@ -89,6 +96,26 @@ export function RequestsTable({ requests, showActions = true, enablePagination =
     setIsLoadingHistory(true);
     getRequestHistory(selectedRequest.id).then(setHistoryItems).catch(() => setHistoryItems([])).finally(() => setIsLoadingHistory(false));
   }, [selectedRequest]);
+
+  useEffect(() => {
+    if (!historyMode || requests.length === 0) {
+      setHistorySummaries({});
+      return;
+    }
+    let cancelled = false;
+    Promise.all(requests.map(async (request) => {
+      try {
+        const items = await getRequestHistory(request.id);
+        const last = items[items.length - 1];
+        return [request.id, last ? `${last.action} — ${last.comment || "Événement enregistré"}` : "Aucun événement"] as const;
+      } catch {
+        return [request.id, "Historique indisponible"] as const;
+      }
+    })).then((entries) => {
+      if (!cancelled) setHistorySummaries(Object.fromEntries(entries));
+    });
+    return () => { cancelled = true; };
+  }, [historyMode, requests]);
 
   useEffect(() => () => { if (previewUrl) window.URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
@@ -138,7 +165,7 @@ export function RequestsTable({ requests, showActions = true, enablePagination =
 
   const detailFields = useMemo(() => {
     if (!activeRequest) return [] as [string, string][];
-    const fields: [string, string][] = [["Référence", activeRequest.referenceNumber], ["Email", activeRequest.student.email], ["Apogée / CIN", `${activeRequest.student.apogee} / ${activeRequest.student.cin}`], ["Filière / niveau", `${activeRequest.student.filiere || "ENSA"} / ${activeRequest.student.niveau || "—"}`]];
+    const fields: [string, string][] = [["Référence", activeRequest.referenceNumber], ["Email", activeRequest.student.email], ["Apogée / CIN", `${activeRequest.student.apogee} / ${maskCin(activeRequest.student.cin)}`], ["Filière / niveau", `${activeRequest.student.filiere || "ENSA"} / ${activeRequest.student.niveau || "—"}`]];
     if (isStage(activeRequest)) fields.push(["Entreprise", activeRequest.companyName || "—"], ["Sujet", activeRequest.stageSubject || "—"]);
     else fields.push(["Année universitaire", activeRequest.academicYear || "—"], ["Semestre", activeRequest.semester || "—"]);
     return fields;
@@ -150,8 +177,9 @@ export function RequestsTable({ requests, showActions = true, enablePagination =
       <div className="grid gap-4 xl:grid-cols-[minmax(280px,34%)_1fr]">
         <div className="rounded-lg border border-border bg-card p-3">
           <div className="mb-3 flex items-center justify-between"><div><p className="font-semibold">Demandes</p><p className="text-xs text-muted-foreground">{requests.length} résultat(s)</p></div><Badge variant="outline">Liste</Badge></div>
+          {historyMode && <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Chronologie</div>}
           <div className="space-y-2">
-            {displayRequests.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Aucune demande trouvée</p> : displayRequests.map((request) => <button key={request.id} type="button" onClick={() => selectRequest(request)} className={`w-full rounded-lg border p-3 text-left transition hover:border-primary/60 ${activeRequest?.id === request.id ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border"}`}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-semibold">{request.student.firstName} {request.student.lastName}</p><p className="font-mono text-xs text-muted-foreground">{request.referenceNumber}</p></div><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></div><div className="mt-2 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{documentTypeLabels[request.documentType]}</span><Badge variant="outline" className={`text-[10px] ${statusColors[request.status]}`}>{statusLabels[request.status]}</Badge></div></button>)}
+            {displayRequests.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Aucune demande trouvée</p> : displayRequests.map((request) => <button key={request.id} type="button" onClick={() => selectRequest(request)} className={`w-full rounded-lg border p-3 text-left transition hover:border-primary/60 ${activeRequest?.id === request.id ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border"}`}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-semibold">{request.student.firstName} {request.student.lastName}</p><p className="font-mono text-xs text-muted-foreground">{request.referenceNumber}</p></div><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></div><div className="mt-2 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{documentTypeLabels[request.documentType]}</span><Badge variant="outline" className={`text-[10px] ${statusColors[request.status]}`}>{statusLabels[request.status]}</Badge></div>{historyMode && <p className="mt-2 truncate border-t border-border pt-2 text-xs text-muted-foreground"><span className="font-semibold text-foreground">Chronologie :</span> {historySummaries[request.id] || "Chargement..."}</p>}</button>)}
           </div>
           {enablePagination && <TablePagination currentPage={pagination.currentPage} totalPages={pagination.totalPages} onPageChange={pagination.goToPage} onPrevious={pagination.previousPage} onNext={pagination.nextPage} canGoPrevious={pagination.canGoPrevious} canGoNext={pagination.canGoNext} startIndex={pagination.startIndex} endIndex={pagination.endIndex} totalItems={pagination.totalItems} />}
         </div>
