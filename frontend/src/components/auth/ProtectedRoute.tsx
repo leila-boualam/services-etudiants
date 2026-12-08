@@ -27,7 +27,9 @@ export function ProtectedRoute({ children, roles }: ProtectedRouteProps) {
 
   // Non connecté : retour à la connexion, en mémorisant la page demandée
   if (!isAdminLoggedIn || !currentAdmin) {
-    return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
+    return (
+      <Navigate to="/admin/login" replace state={{ from: location.pathname }} />
+    );
   }
 
   // Connecté mais rôle non autorisé pour cette page : retour à son espace

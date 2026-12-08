@@ -4,7 +4,16 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { AlertCircle, ArrowLeft, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  ShieldCheck,
+} from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { LoginError } from "@/lib/api";
 import { getHomeRoute } from "@/components/auth/ProtectedRoute";
@@ -19,18 +28,34 @@ import logo from "@/assets/logo.png";
  */
 
 const loginSchema = z.object({
-  identifier: z.string().trim().min(1, "L'e-mail ou l'identifiant est obligatoire"),
+  identifier: z
+    .string()
+    .trim()
+    .min(1, "L'e-mail ou l'identifiant est obligatoire"),
   password: z.string().min(1, "Le mot de passe est obligatoire"),
 });
 type FormData = z.infer<typeof loginSchema>;
 
 // Boutons « connexion rapide » : visibles uniquement en développement
 // (ou si VITE_DEMO_LOGIN=true dans frontend/.env). Jamais en production.
-const SHOW_DEMO = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === "true";
+const SHOW_DEMO =
+  import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === "true";
 const DEMO_ACCOUNTS = [
-  { label: "Service Scolarité", identifier: "scolarite@ensatetouan.ac.ma", password: "admin123" },
-  { label: "Service des Stages", identifier: "stages@ensatetouan.ac.ma", password: "admin123" },
-  { label: "Supervision (Admin)", identifier: "admin@ensatetouan.ac.ma", password: "admin123" },
+  {
+    label: "Service Scolarité",
+    identifier: "scolarite@ensatetouan.ac.ma",
+    password: "admin123",
+  },
+  {
+    label: "Service des Stages",
+    identifier: "stages@ensatetouan.ac.ma",
+    password: "admin123",
+  },
+  {
+    label: "Supervision (Admin)",
+    identifier: "admin@ensatetouan.ac.ma",
+    password: "admin123",
+  },
 ];
 
 export default function AdminLogin() {
@@ -49,7 +74,8 @@ export default function AdminLogin() {
 
   // Page demandée avant la redirection vers /admin/login (si elle existe)
   const from = (location.state as { from?: string } | null)?.from;
-  const safeFrom = from && from.startsWith("/admin") && from !== "/admin/login" ? from : null;
+  const safeFrom =
+    from && from.startsWith("/admin") && from !== "/admin/login" ? from : null;
 
   // Déjà connecté : inutile de ré-afficher le formulaire
   if (isAdminLoggedIn && currentAdmin) {
@@ -61,15 +87,21 @@ export default function AdminLogin() {
     setError(null);
     try {
       const user = await loginAdmin(identifier.trim(), password);
-      const who = user.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : user.name;
-      toast.success(`Connexion réussie — ${user.role === "ADMIN" ? "Administrateur" : user.serviceName ?? who}`);
+      const who = user.firstName
+        ? `${user.firstName} ${user.lastName ?? ""}`.trim()
+        : user.name;
+      toast.success(
+        `Connexion réussie — ${user.role === "ADMIN" ? "Administrateur" : (user.serviceName ?? who)}`,
+      );
       navigate(safeFrom ?? getHomeRoute(user), { replace: true });
     } catch (e) {
       // Message unique : on ne révèle jamais si c'est l'identifiant ou le mot de passe qui est faux
       if (e instanceof LoginError && e.kind === "network") {
         setError("Serveur injoignable. Vérifiez votre connexion et réessayez.");
       } else if (e instanceof LoginError && e.kind === "server") {
-        setError("Le service est momentanément indisponible. Réessayez dans quelques instants.");
+        setError(
+          "Le service est momentanément indisponible. Réessayez dans quelques instants.",
+        );
       } else {
         setError("E-mail ou mot de passe incorrect (ou compte désactivé).");
       }
@@ -86,22 +118,33 @@ export default function AdminLogin() {
         {/* Bandeau multicolore du design */}
         <div
           className="absolute inset-x-0 top-0 h-1"
-          style={{ background: "linear-gradient(90deg,#0f52d6,#42a5f5,#f5a623,#ec407a)" }}
+          style={{
+            background:
+              "linear-gradient(90deg,#0f52d6,#42a5f5,#f5a623,#ec407a)",
+          }}
         />
 
         <div className="mb-4">
-          <img src={logo} alt="ENSA Tétouan" className="h-24 w-auto object-contain" />
+          <img
+            src={logo}
+            alt="ENSA Tétouan"
+            className="h-24 w-auto object-contain"
+          />
         </div>
 
         <h1 className="mb-2 text-[22px] font-extrabold tracking-tight text-[#1c1d26]">
           Connexion – Espace Admin / Services
         </h1>
         <p className="mb-2 text-[12.5px] leading-relaxed text-[#6b6f80]">
-          Réservé aux agents du Service Scolarité, du Service des Stages et à l'Administrateur de la plateforme.
+          Réservé aux agents du Service Scolarité, du Service des Stages et à
+          l'Administrateur de la plateforme.
         </p>
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate>
-          <label htmlFor="identifier" className="mb-1 mt-3 block text-[12.5px] font-semibold text-[#6b6f80]">
+          <label
+            htmlFor="identifier"
+            className="mb-1 mt-3 block text-[12.5px] font-semibold text-[#6b6f80]"
+          >
             E-mail ou identifiant *
           </label>
           <div className="relative">
@@ -119,9 +162,16 @@ export default function AdminLogin() {
               {...register("identifier")}
             />
           </div>
-          {errors.identifier && <p className="mt-1 text-xs text-[#c0334d]">{errors.identifier.message}</p>}
+          {errors.identifier && (
+            <p className="mt-1 text-xs text-[#c0334d]">
+              {errors.identifier.message}
+            </p>
+          )}
 
-          <label htmlFor="password" className="mb-1 mt-3 block text-[12.5px] font-semibold text-[#6b6f80]">
+          <label
+            htmlFor="password"
+            className="mb-1 mt-3 block text-[12.5px] font-semibold text-[#6b6f80]"
+          >
             Mot de passe *
           </label>
           <div className="relative">
@@ -140,13 +190,25 @@ export default function AdminLogin() {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+              aria-label={
+                showPassword
+                  ? "Masquer le mot de passe"
+                  : "Afficher le mot de passe"
+              }
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[#6b6f80] hover:text-[#1c1d26]"
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
             </button>
           </div>
-          {errors.password && <p className="mt-1 text-xs text-[#c0334d]">{errors.password.message}</p>}
+          {errors.password && (
+            <p className="mt-1 text-xs text-[#c0334d]">
+              {errors.password.message}
+            </p>
+          )}
 
           <div aria-live="polite">
             {error && (
@@ -184,7 +246,9 @@ export default function AdminLogin() {
 
         {SHOW_DEMO && (
           <div className="mt-5 rounded-xl border border-[#dde2ee] bg-white p-3.5">
-            <h4 className="m-0 text-[12.5px] font-bold text-[#1c1d26]">Connexion rapide (démonstration)</h4>
+            <h4 className="m-0 text-[12.5px] font-bold text-[#1c1d26]">
+              Connexion rapide (démonstration)
+            </h4>
             <div className="mt-2 flex flex-wrap gap-2">
               {DEMO_ACCOUNTS.map((a) => (
                 <button
