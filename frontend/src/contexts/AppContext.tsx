@@ -1,15 +1,28 @@
-import React, { createContext, useContext, useState, ReactNode, useEffect, useMemo } from "react";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  ReactNode,
+  useEffect,
+  useMemo,
+} from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { DocumentRequest, Complaint, Student, AdminUser, ComplaintResult } from "@/types";
-import { 
-  getRequests, 
-  getComplaints, 
+import {
+  DocumentRequest,
+  Complaint,
+  Student,
+  AdminUser,
+  ComplaintResult,
+} from "@/types";
+import {
+  getRequests,
+  getComplaints,
   validateStudent as validateStudentAPI,
   createRequest as createRequestAPI,
   createComplaint as createComplaintAPI,
   updateRequestStatus as updateRequestStatusAPI,
   respondToComplaint as respondToComplaintAPI,
-  loginAdmin as loginAdminAPI
+  loginAdmin as loginAdminAPI,
 } from "@/lib/api";
 import { mockStudents } from "@/data/mockData";
 
@@ -20,25 +33,45 @@ interface AppContextType {
   allRequests: DocumentRequest[];
   allComplaints: Complaint[];
   students: Student[];
-  
+
   // Loading states
   isLoadingRequests: boolean;
   isLoadingComplaints: boolean;
-  
+
   // Auth & Rôles
   isAdminLoggedIn: boolean;
   currentAdmin: AdminUser | null;
   adminServiceFilter: "ALL" | "SCOLARITE" | "CONVENTION_STAGE";
-  setAdminServiceFilter: (filter: "ALL" | "SCOLARITE" | "CONVENTION_STAGE") => void;
-  
+  setAdminServiceFilter: (
+    filter: "ALL" | "SCOLARITE" | "CONVENTION_STAGE",
+  ) => void;
+
   // Actions
-  addRequest: (request: Omit<DocumentRequest, "id" | "referenceNumber" | "createdAt">) => Promise<{ id: string; referenceNumber: string }>;
-  updateRequestStatus: (id: string, status: "accepted" | "rejected" | "pending", adminId?: string, rejectionReason?: string) => Promise<void>;
-  addComplaint: (complaint: Omit<Complaint, "id" | "referenceNumber" | "createdAt">) => Promise<{ id: string; referenceNumber: string }>;
-  respondToComplaint: (id: string, response: string, adminId?: string, resultat?: ComplaintResult) => Promise<void>;
+  addRequest: (
+    request: Omit<DocumentRequest, "id" | "referenceNumber" | "createdAt">,
+  ) => Promise<{ id: string; referenceNumber: string }>;
+  updateRequestStatus: (
+    id: string,
+    status: "accepted" | "rejected" | "pending",
+    adminId?: string,
+    rejectionReason?: string,
+  ) => Promise<void>;
+  addComplaint: (
+    complaint: Omit<Complaint, "id" | "referenceNumber" | "createdAt">,
+  ) => Promise<{ id: string; referenceNumber: string }>;
+  respondToComplaint: (
+    id: string,
+    response: string,
+    adminId?: string,
+    resultat?: ComplaintResult,
+  ) => Promise<void>;
   loginAdmin: (identifier: string, password: string) => Promise<AdminUser>;
   logoutAdmin: () => void;
-  validateStudent: (email: string, apogee: string, cin: string) => Promise<Student | null>;
+  validateStudent: (
+    email: string,
+    apogee: string,
+    cin: string,
+  ) => Promise<Student | null>;
   refetchRequests: () => void;
   refetchComplaints: () => void;
 }
@@ -62,9 +95,13 @@ function readStoredAdmin(): AdminUser | null {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(() => readStoredAdmin());
+  const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(() =>
+    readStoredAdmin(),
+  );
   const isAdminLoggedIn = currentAdmin !== null;
-  const [adminServiceFilter, setAdminServiceFilter] = useState<"ALL" | "SCOLARITE" | "CONVENTION_STAGE">("ALL");
+  const [adminServiceFilter, setAdminServiceFilter] = useState<
+    "ALL" | "SCOLARITE" | "CONVENTION_STAGE"
+  >("ALL");
   const [students] = useState<Student[]>(mockStudents);
 
   // Synchronisation entre onglets (connexion / déconnexion)
@@ -77,15 +114,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Fetch raw requests from API
-  const { 
-    data: rawRequests = [], 
+  const {
+    data: rawRequests = [],
     isLoading: isLoadingRequests,
     refetch: refetchRequests,
-    error: requestsError
+    error: requestsError,
   } = useQuery({
     queryKey: ["requests"],
     queryFn: () => getRequests(),
-    refetchInterval: 30000, 
+    refetchInterval: 30000,
     retry: 2,
     retryDelay: 1000,
   });
@@ -97,11 +134,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [requestsError]);
 
   // Fetch raw complaints from API
-  const { 
-    data: rawComplaints = [], 
+  const {
+    data: rawComplaints = [],
     isLoading: isLoadingComplaints,
     refetch: refetchComplaints,
-    error: complaintsError
+    error: complaintsError,
   } = useQuery({
     queryKey: ["complaints"],
     queryFn: () => getComplaints(),
@@ -112,7 +149,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (complaintsError) {
-      console.error("Erreur lors du chargement des réclamations:", complaintsError);
+      console.error(
+        "Erreur lors du chargement des réclamations:",
+        complaintsError,
+      );
     }
   }, [complaintsError]);
 
@@ -122,21 +162,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (currentAdmin.role === "ADMIN") {
       // L'administrateur supervise les deux services
       if (adminServiceFilter === "SCOLARITE") {
-        return rawRequests.filter((r) => r.serviceCode === "SCOLARITE" || r.documentType !== "convention_stage");
+        return rawRequests.filter(
+          (r) =>
+            r.serviceCode === "SCOLARITE" ||
+            r.documentType !== "convention_stage",
+        );
       }
       if (adminServiceFilter === "CONVENTION_STAGE") {
-        return rawRequests.filter((r) => r.serviceCode === "CONVENTION_STAGE" || r.documentType === "convention_stage");
+        return rawRequests.filter(
+          (r) =>
+            r.serviceCode === "CONVENTION_STAGE" ||
+            r.documentType === "convention_stage",
+        );
       }
       return rawRequests;
     }
     if (currentAdmin.role === "AGENT") {
       if (currentAdmin.serviceCode === "CONVENTION_STAGE") {
         // Le service des stages traite seulement les demandes de stages
-        return rawRequests.filter((r) => r.serviceCode === "CONVENTION_STAGE" || r.documentType === "convention_stage");
+        return rawRequests.filter(
+          (r) =>
+            r.serviceCode === "CONVENTION_STAGE" ||
+            r.documentType === "convention_stage",
+        );
       }
       if (currentAdmin.serviceCode === "SCOLARITE") {
         // Le service scolarité traite les autres demandes
-        return rawRequests.filter((r) => r.serviceCode === "SCOLARITE" || r.documentType !== "convention_stage");
+        return rawRequests.filter(
+          (r) =>
+            r.serviceCode === "SCOLARITE" ||
+            r.documentType !== "convention_stage",
+        );
       }
     }
     return rawRequests;
@@ -146,19 +202,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!currentAdmin) return rawComplaints;
     if (currentAdmin.role === "ADMIN") {
       if (adminServiceFilter === "SCOLARITE") {
-        return rawComplaints.filter((c) => c.serviceCode === "SCOLARITE" || c.documentType !== "convention_stage");
+        return rawComplaints.filter(
+          (c) =>
+            c.serviceCode === "SCOLARITE" ||
+            c.documentType !== "convention_stage",
+        );
       }
       if (adminServiceFilter === "CONVENTION_STAGE") {
-        return rawComplaints.filter((c) => c.serviceCode === "CONVENTION_STAGE" || c.documentType === "convention_stage");
+        return rawComplaints.filter(
+          (c) =>
+            c.serviceCode === "CONVENTION_STAGE" ||
+            c.documentType === "convention_stage",
+        );
       }
       return rawComplaints;
     }
     if (currentAdmin.role === "AGENT") {
       if (currentAdmin.serviceCode === "CONVENTION_STAGE") {
-        return rawComplaints.filter((c) => c.serviceCode === "CONVENTION_STAGE" || c.documentType === "convention_stage");
+        return rawComplaints.filter(
+          (c) =>
+            c.serviceCode === "CONVENTION_STAGE" ||
+            c.documentType === "convention_stage",
+        );
       }
       if (currentAdmin.serviceCode === "SCOLARITE") {
-        return rawComplaints.filter((c) => c.serviceCode === "SCOLARITE" || c.documentType !== "convention_stage");
+        return rawComplaints.filter(
+          (c) =>
+            c.serviceCode === "SCOLARITE" ||
+            c.documentType !== "convention_stage",
+        );
       }
     }
     return rawComplaints;
@@ -184,8 +256,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Update request status mutation
   const updateRequestStatusMutation = useMutation({
-    mutationFn: ({ id, status, adminId, rejectionReason }: { id: string; status: "accepted" | "rejected" | "pending"; adminId?: string; rejectionReason?: string }) =>
-      updateRequestStatusAPI(id, status, adminId, rejectionReason),
+    mutationFn: ({
+      id,
+      status,
+      adminId,
+      rejectionReason,
+    }: {
+      id: string;
+      status: "accepted" | "rejected" | "pending";
+      adminId?: string;
+      rejectionReason?: string;
+    }) => updateRequestStatusAPI(id, status, adminId, rejectionReason),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["requests"] });
       await queryClient.refetchQueries({ queryKey: ["requests"] });
@@ -194,15 +275,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Respond to complaint mutation
   const respondToComplaintMutation = useMutation({
-    mutationFn: ({ id, response, adminId, resultat }: { id: string; response: string; adminId?: string; resultat?: ComplaintResult }) =>
-      respondToComplaintAPI(id, response, adminId, resultat),
+    mutationFn: ({
+      id,
+      response,
+      adminId,
+      resultat,
+    }: {
+      id: string;
+      response: string;
+      adminId?: string;
+      resultat?: ComplaintResult;
+    }) => respondToComplaintAPI(id, response, adminId, resultat),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["complaints"] });
       await queryClient.refetchQueries({ queryKey: ["complaints"] });
     },
   });
 
-  const addRequest = async (requestData: Omit<DocumentRequest, "id" | "referenceNumber" | "createdAt">): Promise<{ id: string; referenceNumber: string }> => {
+  const addRequest = async (
+    requestData: Omit<DocumentRequest, "id" | "referenceNumber" | "createdAt">,
+  ): Promise<{ id: string; referenceNumber: string }> => {
     try {
       const result = await createRequestMutation.mutateAsync({
         studentId: String(requestData.studentId),
@@ -223,11 +315,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         supervisorPhone: requestData.supervisorPhone,
         tutorName: requestData.tutorName,
         tutorFunction: requestData.tutorFunction,
-        stageStartDate: requestData.stageStartDate instanceof Date ? requestData.stageStartDate.toISOString().split("T")[0] : (requestData.stageStartDate as any),
-        stageEndDate: requestData.stageEndDate instanceof Date ? requestData.stageEndDate.toISOString().split("T")[0] : (requestData.stageEndDate as any),
+        stageStartDate:
+          requestData.stageStartDate instanceof Date
+            ? requestData.stageStartDate.toISOString().split("T")[0]
+            : (requestData.stageStartDate as any),
+        stageEndDate:
+          requestData.stageEndDate instanceof Date
+            ? requestData.stageEndDate.toISOString().split("T")[0]
+            : (requestData.stageEndDate as any),
         stageSubject: requestData.stageSubject,
         academicSupervisor: requestData.academicSupervisor,
-        academicSupervisorId: requestData.academicSupervisorId ? String(requestData.academicSupervisorId) : undefined,
+        academicSupervisorId: requestData.academicSupervisorId
+          ? String(requestData.academicSupervisorId)
+          : undefined,
       });
       return { id: result.id, referenceNumber: result.referenceNumber };
     } catch (error) {
@@ -236,13 +336,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const updateRequestStatus = async (id: string, status: "accepted" | "rejected" | "pending", adminId?: string, rejectionReason?: string) => {
+  const updateRequestStatus = async (
+    id: string,
+    status: "accepted" | "rejected" | "pending",
+    adminId?: string,
+    rejectionReason?: string,
+  ) => {
     try {
-      await updateRequestStatusMutation.mutateAsync({ 
-        id, 
-        status, 
-        adminId: adminId || (currentAdmin?.id ? String(currentAdmin.id) : undefined), 
-        rejectionReason 
+      await updateRequestStatusMutation.mutateAsync({
+        id,
+        status,
+        adminId:
+          adminId || (currentAdmin?.id ? String(currentAdmin.id) : undefined),
+        rejectionReason,
       });
     } catch (error) {
       console.error("Erreur lors de la mise à jour du statut:", error);
@@ -250,7 +356,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const addComplaint = async (complaintData: Omit<Complaint, "id" | "referenceNumber" | "createdAt">): Promise<{ id: string; referenceNumber: string }> => {
+  const addComplaint = async (
+    complaintData: Omit<Complaint, "id" | "referenceNumber" | "createdAt">,
+  ): Promise<{ id: string; referenceNumber: string }> => {
     try {
       const result = await createComplaintMutation.mutateAsync({
         email: complaintData.studentEmail,
@@ -268,12 +376,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const respondToComplaint = async (id: string, response: string, adminId?: string, resultat?: ComplaintResult) => {
+  const respondToComplaint = async (
+    id: string,
+    response: string,
+    adminId?: string,
+    resultat?: ComplaintResult,
+  ) => {
     try {
-      await respondToComplaintMutation.mutateAsync({ 
-        id, 
-        response, 
-        adminId: adminId || (currentAdmin?.id ? String(currentAdmin.id) : undefined),
+      await respondToComplaintMutation.mutateAsync({
+        id,
+        response,
+        adminId:
+          adminId || (currentAdmin?.id ? String(currentAdmin.id) : undefined),
         resultat,
       });
     } catch (error) {
@@ -282,7 +396,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginAdmin = async (identifier: string, password: string): Promise<AdminUser> => {
+  const loginAdmin = async (
+    identifier: string,
+    password: string,
+  ): Promise<AdminUser> => {
     const admin = await loginAdminAPI(identifier, password); // lève LoginError en cas d'échec
     setCurrentAdmin(admin);
     localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(admin));
@@ -295,7 +412,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(ADMIN_STORAGE_KEY);
   };
 
-  const validateStudent = async (email: string, apogee: string, cin: string): Promise<Student | null> => {
+  const validateStudent = async (
+    email: string,
+    apogee: string,
+    cin: string,
+  ): Promise<Student | null> => {
     try {
       const result = await validateStudentAPI(email, apogee, cin);
       return result.valid ? result.student : null;
