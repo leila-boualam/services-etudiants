@@ -1,140 +1,270 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useApp } from "@/contexts/AppContext";
 import { toast } from "sonner";
-import { Lock, Mail, Loader2, AlertCircle } from "lucide-react";
-import { Link } from "react-router-dom";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  ShieldCheck,
+} from "lucide-react";
+import { useApp } from "@/contexts/AppContext";
+import { LoginError } from "@/lib/api";
+import { getHomeRoute } from "@/components/auth/ProtectedRoute";
 import logo from "@/assets/logo.png";
 
+/**
+ * Page de connexion UNIQUE pour les 3 profils du personnel :
+ *  - Service Scolarité  (role AGENT, service SCOLARITE)
+ *  - Service des Stages (role AGENT, service CONVENTION_STAGE)
+ *  - Administrateur     (role ADMIN)
+ * Le profil n'est pas choisi par l'utilisateur : il est déterminé par le compte en base.
+ */
+
 const loginSchema = z.object({
-  identifier: z.string().min(1, "L'identifiant (email ou login) est obligatoire"),
+  identifier: z
+    .string()
+    .trim()
+    .min(1, "L'e-mail ou l'identifiant est obligatoire"),
   password: z.string().min(1, "Le mot de passe est obligatoire"),
 });
-
 type FormData = z.infer<typeof loginSchema>;
+
+// Boutons « connexion rapide » : visibles uniquement en développement
+// (ou si VITE_DEMO_LOGIN=true dans frontend/.env). Jamais en production.
+const SHOW_DEMO =
+  import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === "true";
+const DEMO_ACCOUNTS = [
+  {
+    label: "Service Scolarité",
+    identifier: "scolarite@ensatetouan.ac.ma",
+    password: "admin123",
+  },
+  {
+    label: "Service des Stages",
+    identifier: "stages@ensatetouan.ac.ma",
+    password: "admin123",
+  },
+  {
+    label: "Supervision (Admin)",
+    identifier: "admin@ensatetouan.ac.ma",
+    password: "admin123",
+  },
+];
 
 export default function AdminLogin() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
-  const { loginAdmin } = useApp();
+  const location = useLocation();
+  const { loginAdmin, isAdminLoggedIn, currentAdmin } = useApp();
 
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormData>({
-    resolver: zodResolver(loginSchema),
-  });
+  } = useForm<FormData>({ resolver: zodResolver(loginSchema) });
 
-  const onSubmit = async (data: FormData) => {
+  // Page demandée avant la redirection vers /admin/login (si elle existe)
+  const from = (location.state as { from?: string } | null)?.from;
+  const safeFrom =
+    from && from.startsWith("/admin") && from !== "/admin/login" ? from : null;
+
+  // Déjà connecté : inutile de ré-afficher le formulaire
+  if (isAdminLoggedIn && currentAdmin) {
+    return <Navigate to={safeFrom ?? getHomeRoute(currentAdmin)} replace />;
+  }
+
+  const submit = async (identifier: string, password: string) => {
     setIsLoading(true);
     setError(null);
-
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-
-    const success = await loginAdmin(data.identifier, data.password);
-
-    if (success) {
-      toast.success("Connexion réussie!");
-      navigate("/admin/dashboard");
-    } else {
-      setError("Identifiants incorrects. Veuillez réessayer.");
+    try {
+      const user = await loginAdmin(identifier.trim(), password);
+      const who = user.firstName
+        ? `${user.firstName} ${user.lastName ?? ""}`.trim()
+        : user.name;
+      toast.success(
+        `Connexion réussie — ${user.role === "ADMIN" ? "Administrateur" : (user.serviceName ?? who)}`,
+      );
+      navigate(safeFrom ?? getHomeRoute(user), { replace: true });
+    } catch (e) {
+      // Message unique : on ne révèle jamais si c'est l'identifiant ou le mot de passe qui est faux
+      if (e instanceof LoginError && e.kind === "network") {
+        setError("Serveur injoignable. Vérifiez votre connexion et réessayez.");
+      } else if (e instanceof LoginError && e.kind === "server") {
+        setError(
+          "Le service est momentanément indisponible. Réessayez dans quelques instants.",
+        );
+      } else {
+        setError("E-mail ou mot de passe incorrect (ou compte désactivé).");
+      }
+    } finally {
+      setIsLoading(false);
     }
-
-    setIsLoading(false);
   };
 
+  const onSubmit = (data: FormData) => submit(data.identifier, data.password);
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary via-navy-dark to-primary p-4">
-      <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg%20width%3D%2260%22%20height%3D%2260%22%20viewBox%3D%220%200%2060%2060%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cg%20fill%3D%22none%22%20fill-rule%3D%22evenodd%22%3E%3Cg%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.03%22%3E%3Cpath%20d%3D%22M36%2034v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6%2034v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6%204V0H4v4H0v2h4v4h2V6h4V4H6z%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3C%2Fsvg%3E')] opacity-50" />
-      
-      <Card className="w-full max-w-md shadow-2xl animate-fade-in relative z-10">
-        <CardHeader className="text-center pb-2">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl shadow-elegant">
-            <img 
-              src={logo} 
-              alt="Logo" 
-              className="h-16 w-16 object-contain rounded-2xl"
+    <div className="min-h-screen bg-white px-4 py-10">
+      <div className="relative mx-auto max-w-[460px] overflow-hidden rounded-2xl border border-[#dde2ee] bg-[#f5f7fc] p-7 shadow-[0_10px_30px_rgba(15,32,75,.07)]">
+        {/* Bandeau multicolore du design */}
+        <div
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background:
+              "linear-gradient(90deg,#0f52d6,#42a5f5,#f5a623,#ec407a)",
+          }}
+        />
+
+        <div className="mb-4">
+          <img
+            src={logo}
+            alt="ENSA Tétouan"
+            className="h-24 w-auto object-contain"
+          />
+        </div>
+
+        <h1 className="mb-2 text-[22px] font-extrabold tracking-tight text-[#1c1d26]">
+          Connexion – Espace Admin / Services
+        </h1>
+        <p className="mb-2 text-[12.5px] leading-relaxed text-[#6b6f80]">
+          Réservé aux agents du Service Scolarité, du Service des Stages et à
+          l'Administrateur de la plateforme.
+        </p>
+
+        <form onSubmit={handleSubmit(onSubmit)} noValidate>
+          <label
+            htmlFor="identifier"
+            className="mb-1 mt-3 block text-[12.5px] font-semibold text-[#6b6f80]"
+          >
+            E-mail ou identifiant *
+          </label>
+          <div className="relative">
+            <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6f80]" />
+            <input
+              id="identifier"
+              type="text"
+              autoComplete="username"
+              autoFocus
+              placeholder="prenom.nom@ensatetouan.ac.ma"
+              aria-invalid={!!errors.identifier}
+              className={`w-full rounded-[10px] border bg-white py-2.5 pl-10 pr-3 text-[13.5px] text-[#1c1d26] outline-none transition focus:border-[#0f52d6] ${
+                errors.identifier ? "border-[#c0334d]" : "border-[#dde2ee]"
+              }`}
+              {...register("identifier")}
             />
           </div>
-          <CardTitle className="font-display text-2xl">Espace Administration</CardTitle>
-          <CardDescription>
-            Connectez-vous pour gérer les demandes de documents
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="identifier">Identifiant</Label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="identifier"
-                  type="text"
-                  placeholder="admin@ensatetouan.ac.ma ou admin"
-                  className={`pl-10 ${errors.identifier ? "border-destructive" : ""}`}
-                  {...register("identifier")}
-                />
-              </div>
-              {errors.identifier && (
-                <p className="text-xs text-destructive">{errors.identifier.message}</p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Vous pouvez utiliser votre email ou votre nom d'utilisateur
-              </p>
-            </div>
+          {errors.identifier && (
+            <p className="mt-1 text-xs text-[#c0334d]">
+              {errors.identifier.message}
+            </p>
+          )}
 
-            <div className="space-y-2">
-              <Label htmlFor="password">Mot de passe</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  className={`pl-10 ${errors.password ? "border-destructive" : ""}`}
-                  {...register("password")}
-                />
-              </div>
-              {errors.password && (
-                <p className="text-xs text-destructive">{errors.password.message}</p>
+          <label
+            htmlFor="password"
+            className="mb-1 mt-3 block text-[12.5px] font-semibold text-[#6b6f80]"
+          >
+            Mot de passe *
+          </label>
+          <div className="relative">
+            <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6f80]" />
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="••••••••"
+              aria-invalid={!!errors.password}
+              className={`w-full rounded-[10px] border bg-white py-2.5 pl-10 pr-11 text-[13.5px] text-[#1c1d26] outline-none transition focus:border-[#0f52d6] ${
+                errors.password ? "border-[#c0334d]" : "border-[#dde2ee]"
+              }`}
+              {...register("password")}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={
+                showPassword
+                  ? "Masquer le mot de passe"
+                  : "Afficher le mot de passe"
+              }
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[#6b6f80] hover:text-[#1c1d26]"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
               )}
-            </div>
+            </button>
+          </div>
+          {errors.password && (
+            <p className="mt-1 text-xs text-[#c0334d]">
+              {errors.password.message}
+            </p>
+          )}
 
+          <div aria-live="polite">
             {error && (
-              <div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-                <AlertCircle className="h-4 w-4" />
-                {error}
+              <div className="mt-3 flex items-start gap-2 rounded-[10px] bg-[#fde6ea] p-3 text-[12.5px] leading-relaxed text-[#c0334d]">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
               </div>
             )}
+          </div>
 
-            <Button type="submit" className="w-full" size="lg" disabled={isLoading}>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0f52d6] px-[22px] py-[11px] text-[13.5px] font-bold text-white transition hover:-translate-y-px hover:bg-[#0b3ea8] disabled:cursor-not-allowed disabled:opacity-60"
+            >
               {isLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Connexion...
+                  <Loader2 className="h-4 w-4 animate-spin" /> Connexion...
                 </>
               ) : (
-                "Se connecter"
+                <>
+                  <ShieldCheck className="h-4 w-4" /> Se connecter
+                </>
               )}
-            </Button>
+            </button>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[12.5px] font-bold text-[#6b6f80] hover:bg-white hover:text-[#1c1d26]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Espace étudiant
+            </Link>
+          </div>
+        </form>
 
-            <div className="text-center">
-              <Button variant="link" asChild className="text-sm text-muted-foreground">
-                <Link to="/">← Retour à l'espace étudiant</Link>
-              </Button>
+        {SHOW_DEMO && (
+          <div className="mt-5 rounded-xl border border-[#dde2ee] bg-white p-3.5">
+            <h4 className="m-0 text-[12.5px] font-bold text-[#1c1d26]">
+              Connexion rapide (démonstration)
+            </h4>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {DEMO_ACCOUNTS.map((a) => (
+                <button
+                  key={a.identifier}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => submit(a.identifier, a.password)}
+                  className="rounded-full border border-[#dde2ee] bg-[#f5f7fc] px-3 py-1.5 text-xs font-bold text-[#1c1d26] transition hover:bg-[#e3ecff] disabled:opacity-60"
+                >
+                  {a.label}
+                </button>
+              ))}
             </div>
-          </form>
-        </CardContent>
-      </Card>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
