@@ -1,51 +1,19 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
+import { CheckCircle, ChevronRight, Download, Eye, FileCheck2, History, Loader2, Mail, Printer, RotateCcw, ShieldAlert, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-
-import { DocumentRequest, DocumentType, RequestHistoryItem, documentTypeLabels, statusLabels } from "@/types";
-import { useApp } from "@/contexts/AppContext";
-import { sendEmailToStudent, downloadDocument, getRequestHistory } from "@/lib/api";
-import { toast } from "sonner";
-import {
-  CheckCircle,
-  XCircle,
-  Download,
-  Eye,
-  Loader2,
-  Mail,
-  History,
-  ShieldAlert,
-  Building2,
-  GraduationCap,
-} from "lucide-react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { TablePagination } from "./TablePagination";
 import { usePagination } from "@/hooks/usePagination";
+import { DocumentRequest, RequestHistoryItem, documentTypeLabels, statusLabels } from "@/types";
+import { useApp } from "@/contexts/AppContext";
+import { downloadDocument, getRequestHistory, sendEmailToStudent } from "@/lib/api";
+import { toast } from "sonner";
 
 interface RequestsTableProps {
   requests: DocumentRequest[];
@@ -55,618 +23,155 @@ interface RequestsTableProps {
   historyMode?: boolean;
 }
 
+interface Criterion {
+  id: string;
+  label: string;
+  source: "Auto" | "Agent";
+  checked: boolean;
+}
+
 const statusColors = {
   pending: "bg-warning/10 text-warning border-warning/20",
   accepted: "bg-success/10 text-success border-success/20",
   rejected: "bg-destructive/10 text-destructive border-destructive/20",
 };
 
-export function RequestsTable({
-  requests,
-  showActions = true,
-  enablePagination = false,
-  itemsPerPage = 10,
-  historyMode = false,
-}: RequestsTableProps) {
+const isStage = (request: DocumentRequest) => request.documentType === "convention_stage";
+
+function criteriaFor(request: DocumentRequest): Criterion[] {
+  const criteria: Criterion[] = [
+    { id: "identity", label: "Identité et dossier étudiant vérifiés", source: "Auto", checked: true },
+    { id: "fees", label: "Frais d'inscription réglés", source: "Auto", checked: request.student.fraisPayes !== false },
+    { id: "results", label: "Résultats / situation pédagogique à jour", source: "Auto", checked: request.student.resultatsPublies !== false },
+    { id: "documents", label: "Pièces justificatives contrôlées", source: "Agent", checked: false },
+    { id: "data", label: "Informations de la demande conformes", source: "Agent", checked: false },
+  ];
+  if (isStage(request)) {
+    criteria.splice(2, 1,
+      { id: "overlap", label: "Aucun chevauchement de stage détecté", source: "Auto", checked: request.hasOverlap !== true },
+      { id: "duration", label: "Durée du stage conforme", source: "Auto", checked: request.stageDurationValid !== false },
+    );
+    criteria.push({ id: "convention", label: "Convention et informations entreprise contrôlées", source: "Agent", checked: false });
+  } else {
+    criteria.splice(2, 0, { id: "insurance", label: "Assurance étudiante réglée", source: "Auto", checked: request.student.assurancePayee !== false });
+  }
+  return criteria;
+}
+
+export function RequestsTable({ requests, showActions = true, enablePagination = false, itemsPerPage = 10, historyMode = false }: RequestsTableProps) {
   const { updateRequestStatus, currentAdmin } = useApp();
-  const [selectedRequest, setSelectedRequest] = useState<DocumentRequest | null>(null);
-  const [historyRequest, setHistoryRequest] = useState<DocumentRequest | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<DocumentRequest | null>(requests[0] ?? null);
+  const [criteria, setCriteria] = useState<Criterion[]>(() => requests[0] ? criteriaFor(requests[0]) : []);
   const [historyItems, setHistoryItems] = useState<RequestHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [decision, setDecision] = useState<"accept" | "reject" | "reopen" | null>(null);
+  const [decisionReason, setDecisionReason] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [sendingEmail, setSendingEmail] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState<string | null>(null);
-  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
-  const [requestToReject, setRequestToReject] = useState<DocumentRequest | null>(null);
-  const [rejectionReason, setRejectionReason] = useState("");
-  const [isRejecting, setIsRejecting] = useState(false);
-
-  const isScolariteDoc = (type: DocumentType) => type !== "convention_stage";
-  const isStageDoc = (type: DocumentType) => type === "convention_stage";
-
-  const canProcess = (request: DocumentRequest) => {
-    if (!currentAdmin) return true;
-    if (currentAdmin.role === "ADMIN") return false;
-    if (currentAdmin.role === "AGENT") {
-      if (currentAdmin.serviceCode === "CONVENTION_STAGE") return isStageDoc(request.documentType);
-      if (currentAdmin.serviceCode === "SCOLARITE") return isScolariteDoc(request.documentType);
-    }
-    return false;
-  };
-
-  const pagination = usePagination({
-    data: requests,
-    itemsPerPage: enablePagination ? itemsPerPage : requests.length,
-  });
-
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewName, setPreviewName] = useState("");
+  const previewFrame = useRef<HTMLIFrameElement>(null);
+  const pagination = usePagination({ data: requests, itemsPerPage: enablePagination ? itemsPerPage : requests.length || 1 });
   const displayRequests = enablePagination ? pagination.paginatedData : requests;
+  const isReadOnly = currentAdmin?.role === "ADMIN" || historyMode || !showActions;
+  const hasMissingCriteria = criteria.some((item) => !item.checked);
+  const missingCriteria = criteria.filter((item) => !item.checked).map((item) => `- ${item.label}`).join("\n");
 
-  const handleAccept = async (id: string) => {
+  useEffect(() => {
+    const refreshedRequest = selectedRequest && requests.find((request) => request.id === selectedRequest.id);
+    if (!refreshedRequest) setSelectedRequest(requests[0] ?? null);
+    else if (refreshedRequest !== selectedRequest) setSelectedRequest(refreshedRequest);
+  }, [requests, selectedRequest]);
+
+  useEffect(() => {
+    if (!selectedRequest) { setCriteria([]); setHistoryItems([]); return; }
+    setCriteria(criteriaFor(selectedRequest));
+    setIsLoadingHistory(true);
+    getRequestHistory(selectedRequest.id).then(setHistoryItems).catch(() => setHistoryItems([])).finally(() => setIsLoadingHistory(false));
+  }, [selectedRequest]);
+
+  useEffect(() => () => { if (previewUrl) window.URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  const activeRequest = selectedRequest;
+  const processable = activeRequest && currentAdmin?.role === "AGENT" && ((currentAdmin.serviceCode === "CONVENTION_STAGE" && isStage(activeRequest)) || (currentAdmin.serviceCode === "SCOLARITE" && !isStage(activeRequest)));
+
+  const selectRequest = (request: DocumentRequest) => { setSelectedRequest(request); setDecision(null); setDecisionReason(""); };
+  const refreshHistory = async (request: DocumentRequest) => { try { setHistoryItems(await getRequestHistory(request.id)); } catch { setHistoryItems([]); } };
+
+  const handleDownload = async (request: DocumentRequest, preview = false) => {
     try {
-      await updateRequestStatus(id, "accepted");
-      toast.success("Demande validée. L'email avec le document a été transmis à l'étudiant.");
-    } catch (error) {
-      console.error("Erreur lors de l'acceptation:", error);
-      toast.error("Erreur lors de la validation de la demande");
-    }
-  };
-
-  const handleRejectClick = (request: DocumentRequest) => {
-    setRequestToReject(request);
-    setRejectionReason("");
-    setRejectDialogOpen(true);
-  };
-
-  const handleReject = async () => {
-    if (!requestToReject) return;
-    if (!rejectionReason.trim()) {
-      toast.error("Le motif du refus est obligatoire selon les règles de gestion (RG07).");
-      return;
-    }
-
-    setIsRejecting(true);
-    try {
-      await updateRequestStatus(requestToReject.id, "rejected", undefined, rejectionReason.trim());
-      toast.success("Demande refusée avec notification à l'étudiant.");
-      setRejectDialogOpen(false);
-      setRequestToReject(null);
-      setRejectionReason("");
-    } catch (error) {
-      console.error("Erreur lors du refus:", error);
-      toast.error("Erreur lors du refus de la demande");
-    } finally {
-      setIsRejecting(false);
-    }
+      const blob = await downloadDocument(request.id);
+      const url = window.URL.createObjectURL(blob);
+      const name = `document_${request.referenceNumber}.pdf`;
+      if (preview) { if (previewUrl) window.URL.revokeObjectURL(previewUrl); setPreviewUrl(url); setPreviewName(name); }
+      else { const anchor = document.createElement("a"); anchor.href = url; anchor.download = name; anchor.click(); window.URL.revokeObjectURL(url); toast.success("Document téléchargé avec succès"); }
+    } catch { toast.error("Erreur lors du téléchargement du document"); }
   };
 
   const handleSendEmail = async (request: DocumentRequest) => {
     if (!currentAdmin) return;
     setSendingEmail(request.id);
-    try {
-      const result = await sendEmailToStudent(request.id, String(currentAdmin.id));
-      if (result.sent) {
-        toast.success(`Email envoyé avec succès à ${request.student.email}`);
-      } else {
-        toast.warning(`Email non envoyé: ${result.message}`);
-      }
-    } catch (error) {
-      toast.error("Erreur lors de l'envoi de l'email");
-    } finally {
-      setSendingEmail(null);
-    }
+    try { const result = await sendEmailToStudent(request.id, String(currentAdmin.id)); result.sent ? toast.success(`Email envoyé à ${request.student.email}`) : toast.warning(result.message); }
+    catch { toast.error("Erreur lors de l'envoi de l'email"); }
+    finally { setSendingEmail(null); }
   };
 
-  const handleDownload = async (request: DocumentRequest) => {
-    setDownloading(request.id);
-    try {
-      const blob = await downloadDocument(request.id);
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `document_${request.referenceNumber}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      toast.success("Document téléchargé avec succès");
-    } catch (error) {
-      toast.error("Erreur lors du téléchargement du document");
-    } finally {
-      setDownloading(null);
-    }
+  const openDecision = (kind: "accept" | "reject" | "reopen") => {
+    if (!activeRequest || isReadOnly || !processable) return;
+    setDecision(kind);
+    setDecisionReason(kind === "reject" && hasMissingCriteria ? `Critères manquants :\n${missingCriteria}` : "");
   };
 
-  const handleOpenHistory = async (request: DocumentRequest) => {
-    setHistoryRequest(request);
-    setIsLoadingHistory(true);
+  const confirmDecision = async () => {
+    if (!activeRequest || !decision || !currentAdmin) return;
+    if ((decision === "reject" || decision === "reopen") && !decisionReason.trim()) { toast.error("Un motif est obligatoire."); return; }
+    setIsSubmitting(true);
     try {
-      const items = await getRequestHistory(request.id);
-      setHistoryItems(items);
-    } catch (error) {
-      console.error("Erreur chargement historique:", error);
-      toast.error("Impossible de charger l'historique");
-      setHistoryItems([]);
-    } finally {
-      setIsLoadingHistory(false);
-    }
+      const status = decision === "accept" ? "accepted" : decision === "reject" ? "rejected" : "pending";
+      await updateRequestStatus(activeRequest.id, status, String(currentAdmin.id), decisionReason.trim() || undefined);
+      await refreshHistory(activeRequest);
+      toast.success(decision === "accept" ? "Demande validée : PDF généré et e-mail N2 envoyé." : decision === "reject" ? "Demande refusée : notification N3 envoyée." : "Demande réouverte.");
+      setDecision(null); setDecisionReason("");
+    } catch { toast.error("Impossible d'enregistrer cette décision."); }
+    finally { setIsSubmitting(false); }
   };
+
+  const detailFields = useMemo(() => {
+    if (!activeRequest) return [] as [string, string][];
+    const fields: [string, string][] = [["Référence", activeRequest.referenceNumber], ["Email", activeRequest.student.email], ["Apogée / CIN", `${activeRequest.student.apogee} / ${activeRequest.student.cin}`], ["Filière / niveau", `${activeRequest.student.filiere || "ENSA"} / ${activeRequest.student.niveau || "—"}`]];
+    if (isStage(activeRequest)) fields.push(["Entreprise", activeRequest.companyName || "—"], ["Sujet", activeRequest.stageSubject || "—"]);
+    else fields.push(["Année universitaire", activeRequest.academicYear || "—"], ["Semestre", activeRequest.semester || "—"]);
+    return fields;
+  }, [activeRequest]);
 
   return (
     <>
-      <div className="rounded-lg border border-border bg-card overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/50">
-              <TableHead className="font-semibold">Date</TableHead>
-              <TableHead className="font-semibold">N° Référence</TableHead>
-              <TableHead className="font-semibold">Étudiant</TableHead>
-              <TableHead className="font-semibold">Service</TableHead>
-              <TableHead className="font-semibold">Type Document</TableHead>
-              <TableHead className="font-semibold">Statut</TableHead>
-              {showActions && <TableHead className="text-right font-semibold">Actions</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {displayRequests.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={showActions ? 7 : 6} className="h-24 text-center text-muted-foreground">
-                  Aucune demande trouvée
-                </TableCell>
-              </TableRow>
-            ) : (
-              displayRequests.map((request) => (
-                <TableRow key={request.id} className="hover:bg-muted/30 transition-colors">
-                  <TableCell className="text-muted-foreground">
-                    {format(new Date(request.createdAt), "dd MMM yyyy", { locale: fr })}
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">{request.referenceNumber}</TableCell>
-                  <TableCell>
-                    <div className="font-medium">
-                      {request.student.firstName} {request.student.lastName}
-                    </div>
-                    <div className="text-xs text-muted-foreground font-mono">{request.student.apogee}</div>
-                  </TableCell>
-                  <TableCell>
-                    {request.documentType === "convention_stage" ? (
-                      <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
-                        <Building2 className="w-3 h-3 mr-1" /> Stages
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                        <GraduationCap className="w-3 h-3 mr-1" /> Scolarité
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="font-medium">
-                    {documentTypeLabels[request.documentType]}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className={statusColors[request.status]}>
-                      {statusLabels[request.status]}
-                    </Badge>
-                  </TableCell>
-                  {showActions && (
-                    <TableCell className="text-right">
-                      <TooltipProvider>
-                        <div className="flex items-center justify-end gap-1">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => setSelectedRequest(request)}
-                                className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                              >
-                                <Eye className="h-4 w-4" />
-                                <span className="sr-only">Voir détails</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Voir détails</TooltipContent>
-                          </Tooltip>
+      {currentAdmin?.role === "ADMIN" && <div className="mb-4 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800"><ShieldAlert className="h-5 w-5 shrink-0" /><span><strong>Supervision uniquement :</strong> lecture seule. Les décisions sont réservées au service compétent.</span></div>}
+      <div className="grid gap-4 xl:grid-cols-[minmax(280px,34%)_1fr]">
+        <div className="rounded-lg border border-border bg-card p-3">
+          <div className="mb-3 flex items-center justify-between"><div><p className="font-semibold">Demandes</p><p className="text-xs text-muted-foreground">{requests.length} résultat(s)</p></div><Badge variant="outline">Liste</Badge></div>
+          <div className="space-y-2">
+            {displayRequests.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Aucune demande trouvée</p> : displayRequests.map((request) => <button key={request.id} type="button" onClick={() => selectRequest(request)} className={`w-full rounded-lg border p-3 text-left transition hover:border-primary/60 ${activeRequest?.id === request.id ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border"}`}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-semibold">{request.student.firstName} {request.student.lastName}</p><p className="font-mono text-xs text-muted-foreground">{request.referenceNumber}</p></div><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></div><div className="mt-2 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{documentTypeLabels[request.documentType]}</span><Badge variant="outline" className={`text-[10px] ${statusColors[request.status]}`}>{statusLabels[request.status]}</Badge></div></button>)}
+          </div>
+          {enablePagination && <TablePagination currentPage={pagination.currentPage} totalPages={pagination.totalPages} onPageChange={pagination.goToPage} onPrevious={pagination.previousPage} onNext={pagination.nextPage} canGoPrevious={pagination.canGoPrevious} canGoNext={pagination.canGoNext} startIndex={pagination.startIndex} endIndex={pagination.endIndex} totalItems={pagination.totalItems} />}
+        </div>
 
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleOpenHistory(request)}
-                                className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                              >
-                                <History className="h-4 w-4" />
-                                <span className="sr-only">Traçabilité</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Historique & Traçabilité</TooltipContent>
-                          </Tooltip>
-
-                          {request.status === "pending" && canProcess(request) && (
-                            <>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => handleAccept(request.id)}
-                                    className="h-8 w-8 text-success hover:text-success hover:bg-success/10"
-                                  >
-                                    <CheckCircle className="h-4 w-4" />
-                                    <span className="sr-only">Valider</span>
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Valider</TooltipContent>
-                              </Tooltip>
-
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => handleRejectClick(request)}
-                                    className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                                  >
-                                    <XCircle className="h-4 w-4" />
-                                    <span className="sr-only">Refuser</span>
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Refuser</TooltipContent>
-                              </Tooltip>
-                            </>
-                          )}
-
-                          {request.status === "pending" && !canProcess(request) && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground bg-muted/50 cursor-default">
-                                  <ShieldAlert className="h-3 w-3" />
-                                  Supervision
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent>Vue superviseur — traitement réservé au service compétent</TooltipContent>
-                            </Tooltip>
-                          )}
-
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleDownload(request)}
-                                disabled={downloading === request.id}
-                                className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                              >
-                                {downloading === request.id ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Download className="h-4 w-4" />
-                                )}
-                                <span className="sr-only">Télécharger PDF</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Télécharger PDF</TooltipContent>
-                          </Tooltip>
-
-                          {request.status === "accepted" && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleSendEmail(request)}
-                                  disabled={sendingEmail === request.id}
-                                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                                >
-                                  {sendingEmail === request.id ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <Mail className="h-4 w-4" />
-                                  )}
-                                  <span className="sr-only">Renvoyer Email</span>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Renvoyer Email</TooltipContent>
-                            </Tooltip>
-                          )}
-                        </div>
-                      </TooltipProvider>
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <div className="rounded-lg border border-border bg-card p-4">
+          {!activeRequest ? <div className="flex min-h-[420px] items-center justify-center text-sm text-muted-foreground">Sélectionnez une demande.</div> : <div className="space-y-5">
+            <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-xs uppercase tracking-wide text-muted-foreground">Panneau de traitement</p><h2 className="font-display text-xl font-bold">{activeRequest.student.firstName} {activeRequest.student.lastName}</h2><p className="text-sm text-muted-foreground">{documentTypeLabels[activeRequest.documentType]} · {activeRequest.referenceNumber}</p></div><Badge variant="outline" className={statusColors[activeRequest.status]}>{statusLabels[activeRequest.status]}</Badge></div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{detailFields.map(([label, value]) => <div key={label} className="rounded-md bg-muted/30 p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-sm font-medium">{value}</p></div>)}</div>
+            <section className="rounded-lg border border-border p-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="font-semibold">Checklist de conformité</h3><p className="text-xs text-muted-foreground">Contrôles automatiques et validation de l'agent</p></div><FileCheck2 className="h-5 w-5 text-primary" /></div><div className="space-y-2">{criteria.map((item) => <label key={item.id} className="flex items-center gap-3 rounded-md border border-border p-2.5 text-sm"><Checkbox checked={item.checked} disabled={item.source === "Auto" || isReadOnly || !processable} onCheckedChange={(checked) => setCriteria((items) => items.map((current) => current.id === item.id && current.source === "Agent" ? { ...current, checked: checked === true } : current))} /><span className="flex-1">{item.label}</span><Badge variant={item.source === "Auto" ? "secondary" : "outline"}>{item.source}</Badge></label>)}</div>{activeRequest.status === "pending" && hasMissingCriteria && !isReadOnly && <p className="mt-3 text-xs text-warning">Complétez tous les critères avant de valider.</p>}</section>
+            {activeRequest.rejectionReason && <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm"><p className="font-semibold text-destructive">Motif associé</p><p className="mt-1 whitespace-pre-line">{activeRequest.rejectionReason}</p></div>}
+            {!isReadOnly && processable && <div className="flex flex-wrap gap-2">{activeRequest.status === "pending" && <><Button variant="success" disabled={hasMissingCriteria} onClick={() => openDecision("accept")}><CheckCircle /> Valider</Button><Button variant="destructive" onClick={() => openDecision("reject")}><XCircle /> Refuser</Button></>}{(activeRequest.status === "accepted" || activeRequest.status === "rejected") && <Button variant="outline" onClick={() => openDecision("reopen")}><RotateCcw /> Réouvrir (motivé)</Button>}</div>}
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4">{(activeRequest.status === "pending" || activeRequest.status === "accepted") && <><Button variant="outline" onClick={() => handleDownload(activeRequest, true)}><Eye /> Aperçu PDF</Button><Button variant="ghost" onClick={() => handleDownload(activeRequest)}><Download /> Télécharger</Button></>}{activeRequest.status === "accepted" && <Button variant="ghost" disabled={sendingEmail === activeRequest.id} onClick={() => handleSendEmail(activeRequest)}><Mail /> {sendingEmail === activeRequest.id ? "Envoi..." : "Relancer l'e-mail"}</Button>}</div>
+            <section><div className="mb-3 flex items-center gap-2"><History className="h-4 w-4 text-primary" /><h3 className="font-semibold">Chronologie en direct</h3></div>{isLoadingHistory ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : historyItems.length === 0 ? <p className="text-sm text-muted-foreground">Aucun événement consigné.</p> : <div className="space-y-3 border-l-2 border-border pl-4">{historyItems.map((item) => <div key={item.id}><div className="flex flex-wrap justify-between gap-2"><Badge variant="outline" className="text-xs">{item.action}</Badge><span className="text-xs text-muted-foreground">{format(new Date(item.date), "dd/MM/yyyy HH:mm", { locale: fr })}</span></div><p className="mt-1 text-sm">{item.comment || "—"}</p><p className="text-xs text-muted-foreground">{item.accountName || "Système"}</p></div>)}</div>}</section>
+          </div>}
+        </div>
       </div>
 
-      {enablePagination && (
-        <TablePagination
-          currentPage={pagination.currentPage}
-          totalPages={pagination.totalPages}
-          onPageChange={pagination.goToPage}
-          onPrevious={pagination.previousPage}
-          onNext={pagination.nextPage}
-          canGoPrevious={pagination.canGoPrevious}
-          canGoNext={pagination.canGoNext}
-          startIndex={pagination.startIndex}
-          endIndex={pagination.endIndex}
-          totalItems={pagination.totalItems}
-        />
-      )}
+      <Dialog open={!!decision} onOpenChange={(open) => !open && setDecision(null)}><DialogContent><DialogHeader><DialogTitle>{decision === "accept" ? "Confirmer la validation" : decision === "reject" ? "Confirmer le refus" : "Réouvrir la demande"}</DialogTitle><DialogDescription>{decision === "accept" ? "La génération du PDF Template_X et l'envoi N2 seront déclenchés." : decision === "reject" ? "Le motif sera enregistré et une notification N3 sera envoyée à l'étudiant." : "La demande repassera en attente et le motif sera journalisé."}</DialogDescription></DialogHeader>{(decision === "reject" || decision === "reopen") && <div className="space-y-2"><Label htmlFor="decision-reason">Motif obligatoire</Label><Textarea id="decision-reason" value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} rows={5} placeholder="Indiquez le motif..." /></div>}{decision === "reject" && hasMissingCriteria && <p className="whitespace-pre-line rounded-md bg-muted p-3 text-xs text-muted-foreground">Les critères suivants manquent :{`\n`}{missingCriteria}</p>}<DialogFooter><Button variant="outline" onClick={() => setDecision(null)} disabled={isSubmitting}>Annuler</Button><Button variant={decision === "reject" ? "destructive" : "default"} onClick={confirmDecision} disabled={isSubmitting || ((decision === "reject" || decision === "reopen") && !decisionReason.trim())}>{isSubmitting ? <Loader2 className="animate-spin" /> : <CheckCircle />} Confirmer</Button></DialogFooter></DialogContent></Dialog>
 
-      {/* Request Detail Dialog */}
-      <Dialog open={!!selectedRequest} onOpenChange={() => setSelectedRequest(null)}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="font-display">Détails de la demande</DialogTitle>
-            <DialogDescription>
-              Référence: {selectedRequest?.referenceNumber}
-            </DialogDescription>
-          </DialogHeader>
-          {selectedRequest && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4 text-sm bg-muted/20 p-4 rounded-lg">
-                <div>
-                  <p className="text-muted-foreground">Étudiant</p>
-                  <p className="font-medium">
-                    {selectedRequest.student.firstName} {selectedRequest.student.lastName}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Email</p>
-                  <p className="font-medium">{selectedRequest.student.email}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">N° Apogée / CIN</p>
-                  <p className="font-mono">{selectedRequest.student.apogee} | {selectedRequest.student.cin}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Filière / Niveau</p>
-                  <p className="font-medium">{selectedRequest.student.filiere || 'ENSA'} (Niveau {selectedRequest.student.niveau || 1})</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Type de document</p>
-                  <p className="font-medium">{documentTypeLabels[selectedRequest.documentType]}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Statut</p>
-                  <Badge variant="outline" className={statusColors[selectedRequest.status]}>
-                    {statusLabels[selectedRequest.status]}
-                  </Badge>
-                </div>
-              </div>
-
-              {/* Contrôle automatique des critères d'admissibilité */}
-              <div className="rounded-lg border border-border p-3 text-xs bg-card space-y-2">
-                <p className="font-semibold text-muted-foreground uppercase tracking-wider">Indicateurs de conformité Apogée</p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${selectedRequest.student.fraisPayes ? "bg-success" : "bg-destructive"}`} />
-                    <span>Frais réglés : <strong>{selectedRequest.student.fraisPayes ? "Oui" : "Non"}</strong></span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${selectedRequest.student.assurancePayee ? "bg-success" : "bg-destructive"}`} />
-                    <span>Assurance : <strong>{selectedRequest.student.assurancePayee ? "Validée" : "Non"}</strong></span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${selectedRequest.student.resultatsPublies ? "bg-success" : "bg-destructive"}`} />
-                    <span>Résultats publiés : <strong>{selectedRequest.student.resultatsPublies ? "Oui" : "Non"}</strong></span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${selectedRequest.student.deliberationTerminee ? "bg-success" : "bg-destructive"}`} />
-                    <span>Délibération : <strong>{selectedRequest.student.deliberationTerminee ? "Oui" : "Non"}</strong></span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Motif de refus si statut refusé */}
-              {selectedRequest.status === "rejected" && selectedRequest.rejectionReason && (
-                <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4 text-sm">
-                  <p className="font-semibold text-destructive flex items-center gap-1.5 mb-1">
-                    <ShieldAlert className="w-4 h-4" /> Motif du refus (RG07)
-                  </p>
-                  <p className="text-destructive/90">{selectedRequest.rejectionReason}</p>
-                </div>
-              )}
-
-              {/* Attestation Scolarité */}
-              {selectedRequest.documentType === "attestation_scolarite" && (
-                <div className="rounded-lg border border-border p-4 space-y-2 text-sm">
-                  <h4 className="font-medium text-foreground">Détails de l'attestation</h4>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <p className="text-muted-foreground">Organisme destinataire</p>
-                      <p className="font-medium">{selectedRequest.targetOrganization || "Toutes administrations"}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Nombre d'exemplaires</p>
-                      <p className="font-medium">{selectedRequest.copiesCount || 1}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Relevé de notes */}
-              {selectedRequest.documentType === "releve_notes" && (
-                <div className="rounded-lg border border-border p-4 space-y-3">
-                  <h4 className="font-medium">Informations du relevé de notes</h4>
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div>
-                      <p className="text-muted-foreground">Année universitaire</p>
-                      <p className="font-medium">{selectedRequest.academicYear || "En cours"}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Semestre</p>
-                      <p className="font-medium">{selectedRequest.semester || "S1"}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Attestation Réussite */}
-              {selectedRequest.documentType === "attestation_reussite" && (
-                <div className="rounded-lg border border-border p-4 space-y-3">
-                  <h4 className="font-medium">Informations de l'attestation de réussite</h4>
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div>
-                      <p className="text-muted-foreground">Année universitaire</p>
-                      <p className="font-medium">{selectedRequest.academicYear}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Convention Stage */}
-              {selectedRequest.documentType === "convention_stage" && (
-                <div className="rounded-lg border border-border p-4 space-y-3">
-                  <h4 className="font-medium">Informations de la convention de stage</h4>
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div>
-                      <p className="text-muted-foreground">Type de stage</p>
-                      <Badge variant="secondary">{selectedRequest.stageType || "Technique"}</Badge>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Entreprise</p>
-                      <p className="font-medium">{selectedRequest.companyName}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Secteur / Ville</p>
-                      <p className="font-medium">{selectedRequest.companySector || "Informatique"} | {selectedRequest.companyCityCountry || "Maroc"}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Tuteur entreprise</p>
-                      <p className="font-medium">{selectedRequest.tutorName || selectedRequest.supervisorName} ({selectedRequest.tutorFunction || "Tuteur"})</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Responsable légal</p>
-                      <p className="font-medium">{selectedRequest.supervisorName} ({selectedRequest.supervisorPhone})</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Encadrant académique ENSA</p>
-                      <p className="font-medium">{selectedRequest.academicSupervisor || "Non spécifié"}</p>
-                    </div>
-                    <div className="col-span-2">
-                      <p className="text-muted-foreground">Sujet du stage</p>
-                      <p className="font-medium">{selectedRequest.stageSubject}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* History & Traceability Dialog */}
-      <Dialog open={!!historyRequest} onOpenChange={() => setHistoryRequest(null)}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="font-display">Traçabilité & Historique de la demande</DialogTitle>
-            <DialogDescription>
-              Référence: {historyRequest?.referenceNumber} ({historyRequest && documentTypeLabels[historyRequest.documentType]})
-            </DialogDescription>
-          </DialogHeader>
-
-          {isLoadingHistory ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              <span className="ml-2 text-muted-foreground">Chargement de l'historique...</span>
-            </div>
-          ) : historyItems.length === 0 ? (
-            <div className="py-6 text-center text-muted-foreground text-sm">
-              Aucun événement consigné dans le journal pour le moment.
-            </div>
-          ) : (
-            <div className="space-y-4 py-2">
-              <div className="relative border-l-2 border-border ml-3 space-y-6">
-                {historyItems.map((item) => (
-                  <div key={item.id} className="relative pl-6">
-                    <span className="absolute -left-[9px] top-1 h-4 w-4 rounded-full border-2 border-background bg-primary" />
-                    <div className="flex items-center justify-between">
-                      <Badge variant="outline" className="text-xs font-semibold">
-                        {item.action}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        {format(new Date(item.date), "dd/MM/yyyy à HH:mm:ss", { locale: fr })}
-                      </span>
-                    </div>
-                    <p className="text-sm font-medium mt-1">{item.comment}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Opérateur : {item.accountName || "Système"}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Reject Request Dialog */}
-      <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle className="font-display">Refuser la demande</DialogTitle>
-            <DialogDescription>
-              Veuillez indiquer le motif obligatoire du refus (RG07). L'étudiant sera automatiquement notifié par email.
-            </DialogDescription>
-          </DialogHeader>
-          {requestToReject && (
-            <div className="space-y-4">
-              <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm grid grid-cols-2 gap-2">
-                <div>
-                  <p className="text-muted-foreground">Étudiant</p>
-                  <p className="font-medium">{requestToReject.student.firstName} {requestToReject.student.lastName}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">N° Référence</p>
-                  <p className="font-mono">{requestToReject.referenceNumber}</p>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="rejection-reason">
-                  Motif du refus *
-                </Label>
-                <Textarea
-                  id="rejection-reason"
-                  placeholder="Ex: Frais d'inscription impayés, non respect des délais, prérequis non validés..."
-                  rows={4}
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  className="resize-none"
-                />
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setRejectDialogOpen(false);
-                setRequestToReject(null);
-                setRejectionReason("");
-              }}
-              disabled={isRejecting}
-            >
-              Annuler
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleReject}
-              disabled={isRejecting || !rejectionReason.trim()}
-              className="gap-2"
-            >
-              {isRejecting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Refus en cours...
-                </>
-              ) : (
-                <>
-                  <XCircle className="h-4 w-4" />
-                  Confirmer le refus
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Dialog open={!!previewUrl} onOpenChange={(open) => { if (!open) { if (previewUrl) window.URL.revokeObjectURL(previewUrl); setPreviewUrl(null); } }}><DialogContent className="max-w-5xl"><DialogHeader><DialogTitle>Aperçu PDF</DialogTitle><DialogDescription>{previewName}</DialogDescription></DialogHeader>{previewUrl && <iframe ref={previewFrame} src={previewUrl} title="Aperçu du document PDF" className="h-[65vh] w-full rounded border" />}<DialogFooter><Button variant="outline" onClick={() => previewFrame.current?.contentWindow?.print()}><Printer /> Imprimer</Button>{previewUrl && <Button onClick={() => { const anchor = document.createElement("a"); anchor.href = previewUrl; anchor.download = previewName; anchor.click(); }}><Download /> Télécharger</Button>}</DialogFooter></DialogContent></Dialog>
     </>
   );
 }
