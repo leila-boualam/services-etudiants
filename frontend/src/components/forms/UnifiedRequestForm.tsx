@@ -16,10 +16,15 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useApp } from "@/contexts/AppContext";
 import { DocumentType, documentTypeLabels, Student, ComplaintNature, StageType } from "@/types";
-import { academicYears as defaultAcademicYears, semesters as defaultSemesters, academicSupervisors as defaultAcademicSupervisors } from "@/data/mockData";
+import {
+  academicYears as defaultAcademicYears,
+  academicSupervisors as defaultAcademicSupervisors,
+  semesters as defaultSemesters,
+} from "@/data/mockData";
 import { getAcademicYears, getSemesters, getSupervisors, getStudentAcademicHistory, type StudentHistory } from "@/lib/api";
 import { toast } from "sonner";
 import { FileText, CheckCircle, Loader2, ShieldCheck, ShieldX, AlertCircle } from "lucide-react";
+
 
 const baseSchema = z.object({
   email: z.string().email("Format d'email invalide"),
@@ -319,7 +324,6 @@ export function UnifiedRequestForm({
   const handleVerifyIdentity = () => {
     void validateStudentIdentity(email || "", apogee || "", cin || "");
   };
-
   return (
     <Card
       className={`w-full animate-fade-in ${
@@ -345,31 +349,33 @@ export function UnifiedRequestForm({
         <form onSubmit={handleSubmit(onSubmit)} className={compact ? "space-y-4" : "space-y-6"}>
           {/* Identification Étudiant */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
-                1. Identification de l'étudiant
-              </h3>
-              {isValidating && (
-                <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Vérification...
-                </div>
-              )}
-              {!isValidating && verifiedStudent && (
-                <div className="flex items-center gap-2 text-success text-sm">
-                  <ShieldCheck className="h-4 w-4" />
-                  Étudiant vérifié
-                </div>
-              )}
-              {!isValidating && validationError && isStudentFieldsComplete && (
-                <div className="flex items-center gap-2 text-destructive text-sm">
-                  <ShieldX className="h-4 w-4" />
-                  Non vérifié
-                </div>
-              )}
-            </div>
+            {!compact && (
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+                  1. Identification de l'étudiant
+                </h3>
+                {isValidating && (
+                  <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Vérification...
+                  </div>
+                )}
+                {!isValidating && verifiedStudent && (
+                  <div className="flex items-center gap-2 text-success text-sm">
+                    <ShieldCheck className="h-4 w-4" />
+                    Étudiant vérifié
+                  </div>
+                )}
+                {!isValidating && validationError && isStudentFieldsComplete && (
+                  <div className="flex items-center gap-2 text-destructive text-sm">
+                    <ShieldX className="h-4 w-4" />
+                    Non vérifié
+                  </div>
+                )}
+              </div>
+            )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-2"}>
               <div className="space-y-2">
                 <Label htmlFor="email">Adresse email institutionnelle *</Label>
                 <Input
@@ -449,6 +455,8 @@ export function UnifiedRequestForm({
             )}
           </div>
 
+          {(!compact || verifiedStudent) && (
+            <>
           {/* Type de Demande */}
           <div className="space-y-2">
             <Label>2. Type de démarche *</Label>
@@ -705,6 +713,8 @@ export function UnifiedRequestForm({
               </div>
             </div>
           )}
+            </>
+          )}
 
           {/* Résultat soumission */}
           {submitResult && (
@@ -722,21 +732,23 @@ export function UnifiedRequestForm({
             </div>
           )}
 
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full"
-            disabled={isSubmitting || !verifiedStudent || !documentType}
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Traitement en cours...
-              </>
-            ) : (
-              "Soumettre la démarche"
-            )}
-          </Button>
+          {(!compact || verifiedStudent) && (
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full"
+              disabled={isSubmitting || !verifiedStudent || !documentType}
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Traitement en cours...
+                </>
+              ) : (
+                "Soumettre la démarche"
+              )}
+            </Button>
+          )}
         </form>
       </CardContent>
     </Card>
