@@ -166,6 +166,10 @@ const mapComplaint = (c: any): Complaint => {
     description: c.description ? String(c.description) : '',
     status: c.status || 'pending',
     dbStatus: c.dbStatus || undefined,
+    escalated: c.escalated === true,
+    reassigned: c.reassigned === true,
+    adminInstruction: c.adminInstruction ? String(c.adminInstruction) : undefined,
+    ageDays: typeof c.ageDays === "number" ? c.ageDays : undefined,
     result: c.result ? c.result : undefined,
     createdAt: toDate(c.createdAt) || new Date(),
     response: c.response ? String(c.response) : undefined,
@@ -325,6 +329,17 @@ export async function respondToComplaint(
   });
 }
 
+export async function reassignComplaint(
+  id: string,
+  instruction: string,
+  adminId: string
+): Promise<{ ok: boolean }> {
+  return fetchJson<{ ok: boolean }>(`/api/complaints/${id}/reassign`, {
+    method: "POST",
+    body: JSON.stringify({ instruction, adminId }),
+  });
+}
+
 export async function validateStudent(email: string, apogee: string, cin: string): Promise<{
   valid: boolean;
   student: Student | null;
@@ -408,6 +423,21 @@ export interface StudentDemand {
   status: string;
   date: string;
   label: string;
+  claim: {
+    allowed: boolean;
+    natures: string[];
+    reason: "already" | "delay" | null;
+    daysLeft: number | null;
+    message: string | null;
+  };
+  complaint: {
+    referenceNumber: string;
+    nature: string;
+    state: "Ouverte" | "Escaladée" | "Clôturée";
+    result: string | null;
+    response: string | null;
+    createdAt: string;
+  } | null;
 }
 
 export async function getStudentDemands(email: string, apogee: string, cin: string): Promise<StudentDemand[]> {
