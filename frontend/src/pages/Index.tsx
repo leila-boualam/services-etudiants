@@ -1,9 +1,17 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { CheckCircle2, Clock3, FileText } from "lucide-react";
+import { Award, BookOpen, Briefcase, CheckCircle2, Clock3, FileText, GraduationCap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UnifiedRequestForm } from "@/components/forms/UnifiedRequestForm";
 import RequestTracker from "@/components/forms/RequestTracker";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { DocumentType } from "@/types";
 
 function RequestIllustration() {
   return (
@@ -84,6 +92,13 @@ function RequestIllustration() {
 
 const Index = () => {
   const location = useLocation();
+  const [selectedRequest, setSelectedRequest] = useState<DocumentType | null>(null);
+  const [isRequestPanelOpen, setIsRequestPanelOpen] = useState(false);
+
+  const openRequestPanel = (documentType?: DocumentType) => {
+    setSelectedRequest(documentType ?? null);
+    setIsRequestPanelOpen(true);
+  };
 
   useEffect(() => {
     if (!location.hash) return;
@@ -92,6 +107,37 @@ const Index = () => {
       document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
     });
   }, [location.hash]);
+
+  const documentRequests = [
+    {
+    type: "attestation_scolarite" as const,
+    service: "Service Scolarité",
+    title: "Attestation de scolarité",
+    description: "Certifie votre inscription administrative pour l’année universitaire en cours.",
+    icon: GraduationCap,
+    },
+    {
+    type: "attestation_reussite" as const,
+    service: "Service Scolarité",
+    title: "Attestation de réussite",
+    description: "Atteste la validation définitive de votre année universitaire par le jury.",
+    icon: Award,
+    },
+    {
+    type: "releve_notes" as const,
+    service: "Service Scolarité",
+    title: "Relevé de notes",
+    description: "Détail officiel des notes par module, session et moyenne du semestre.",
+    icon: BookOpen,
+    },
+    {
+    type: "convention_stage" as const,
+    service: "Service des Stages",
+    title: "Convention de stage",
+    description: "Convention officielle à 6 articles avec cachet numérisé de l’établissement.",
+    icon: Briefcase,
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-background">
@@ -113,10 +159,11 @@ const Index = () => {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button
-                asChild
+                type="button"
                 className="h-12 rounded-full bg-blue-600 px-7 text-base font-semibold text-white shadow-lg shadow-blue-950/30 hover:bg-blue-500"
+                onClick={() => openRequestPanel()}
               >
-                <Link to="/#formulaire">Faire une demande</Link>
+                Faire une demande
               </Button>
               <Button
                 asChild
@@ -131,30 +178,79 @@ const Index = () => {
         </div>
       </section>
 
+      <section id="demandes" className="scroll-mt-20 bg-background py-12 sm:py-16">
+        <div className="container">
+          <div className="mb-6 flex items-center gap-3">
+            <h2 className="font-sans text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              4 documents disponibles
+            </h2>
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              <span className="h-1.5 w-7 rounded-full bg-blue-600" />
+              <span className="h-1.5 w-3 rounded-full bg-amber-500" />
+              <span className="h-1.5 w-2 rounded-full bg-pink-600" />
+            </div>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {documentRequests.map(({ type, service, title, description, icon: Icon }) => (
+              <article
+                key={type}
+                className="flex flex-col rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md"
+              >
+                <span className="mb-4 inline-flex w-fit rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                  {service}
+                </span>
+                <Icon className="mb-3 h-6 w-6 text-primary" aria-hidden="true" />
+                <h3 className="text-lg font-semibold text-card-foreground">{title}</h3>
+                <p className="mt-2 flex-1 text-sm leading-6 text-muted-foreground">{description}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-4 w-full border-primary text-primary hover:bg-primary/10"
+                  onClick={() => openRequestPanel(type)}
+                >
+                  Demander
+                </Button>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <Sheet
+        open={isRequestPanelOpen}
+        onOpenChange={(open) => {
+          setIsRequestPanelOpen(open);
+          if (!open) setSelectedRequest(null);
+        }}
+      >
+        <SheetContent side="left" className="w-full max-w-none overflow-y-auto p-0 sm:max-w-[600px]">
+          <SheetHeader className="border-b border-border px-6 py-6 pr-16">
+            <SheetTitle className="text-2xl">S’identifier</SheetTitle>
+            <SheetDescription className="text-left leading-6">
+              Saisissez votre e-mail institutionnel, votre numéro Apogée et votre CIN pour continuer
+              votre demande.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="px-6 py-6">
+            <UnifiedRequestForm
+              key={selectedRequest ?? "new-request"}
+              initialDocumentType={selectedRequest ?? undefined}
+              compact
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+
       <section id="suivi" className="scroll-mt-20 bg-background py-12 sm:py-16">
         <div className="container max-w-2xl">
           <RequestTracker />
         </div>
       </section>
 
-      <section id="formulaire" className="scroll-mt-20 bg-muted/30 py-14 sm:py-20">
-        <div className="container">
-          <div className="mx-auto mb-8 max-w-2xl text-center">
-            <h2 className="font-sans text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Faire une demande
-            </h2>
-            <p className="mt-3 text-muted-foreground">
-              Complétez les informations nécessaires pour envoyer votre demande.
-            </p>
-          </div>
-          <UnifiedRequestForm />
-        </div>
-      </section>
-
       <footer className="border-t border-border bg-background py-7">
         <div className="container text-center">
           <p className="text-sm text-muted-foreground">
-            © 2025 Espace Étudiant · Portail des documents scolaires
+            © 2026 Espace Étudiant · Portail des documents scolaires
           </p>
         </div>
       </footer>

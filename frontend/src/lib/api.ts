@@ -8,6 +8,16 @@ import type {
   StageParameter 
 } from "@/types";
 
+export class LoginError extends Error {
+  constructor(
+    public readonly kind: "network" | "server",
+    message: string,
+  ) {
+    super(message);
+    this.name = "LoginError";
+  }
+}
+
 /**
  * Configuration de l'URL de base de l'API
  */
@@ -328,6 +338,7 @@ export async function validateStudent(email: string, apogee: string, cin: string
 
 export async function sendEmailToStudent(
   requestId: string,
+  adminId?: string,
   subject?: string,
   message?: string
 ): Promise<{ ok: boolean; email: string; sent: boolean; message: string }> {
@@ -335,7 +346,7 @@ export async function sendEmailToStudent(
     `/api/requests/${requestId}/send-email`,
     {
       method: "POST",
-      body: JSON.stringify({ subject, message }),
+      body: JSON.stringify({ adminId, subject, message }),
     }
   );
 }
