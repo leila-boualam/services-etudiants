@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { ThemeProvider } from "next-themes";
 import { AppProvider } from "@/contexts/AppContext";
 import { Header } from "@/components/layout/Header";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
@@ -21,58 +22,60 @@ const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <AppProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner position="top-center" />
-        <BrowserRouter>
-          <Header />
-          <Routes>
-            {/* Public Routes */}
-            <Route path="/" element={<Index />} />
-            <Route path="/reclamation" element={<Reclamation />} />
-            
-            {/* Admin Routes */}
-            <Route path="/admin/login" element={<AdminLogin />} />
-            <Route
-              path="/admin/dashboard"
-              element={
-                <ProtectedRoute>
-                  <AdminDashboard />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/demandes"
-              element={
-                <ProtectedRoute>
-                  <AdminDemandes />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/historique"
-              element={
-                <ProtectedRoute>
-                  <AdminHistorique />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/reclamations"
-              element={
-                <ProtectedRoute>
-                  <AdminReclamations />
-                </ProtectedRoute>
-              }
-            />
-            
-            {/* Catch-all */}
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </BrowserRouter>
-      </TooltipProvider>
-    </AppProvider>
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
+      <AppProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner position="top-center" />
+          <BrowserRouter>
+            <Header />
+            <Routes>
+              {/* Public Routes */}
+              <Route path="/" element={<Index />} />
+              <Route path="/reclamation" element={<Reclamation />} />
+
+              {/* Admin Routes */}
+              <Route path="/admin/login" element={<AdminLogin />} />
+              <Route
+                path="/admin/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <AdminDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/demandes"
+                element={
+                  <ProtectedRoute>
+                    <AdminDemandes />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/historique"
+                element={
+                  <ProtectedRoute>
+                    <AdminHistorique />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/reclamations"
+                element={
+                  <ProtectedRoute>
+                    <AdminReclamations />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Catch-all */}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </BrowserRouter>
+        </TooltipProvider>
+      </AppProvider>
+    </ThemeProvider>
   </QueryClientProvider>
 );
 
