@@ -187,12 +187,61 @@ export function RequestsTable({ requests, showActions = true, enablePagination =
         <div className="rounded-lg border border-border bg-card p-4">
           {!activeRequest ? <div className="flex min-h-[420px] items-center justify-center text-sm text-muted-foreground">Sélectionnez une demande.</div> : <div className="space-y-5">
             <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-xs uppercase tracking-wide text-muted-foreground">Panneau de traitement</p><h2 className="font-display text-xl font-bold">{activeRequest.student.firstName} {activeRequest.student.lastName}</h2><p className="text-sm text-muted-foreground">{documentTypeLabels[activeRequest.documentType]} · {activeRequest.referenceNumber}</p></div><Badge variant="outline" className={statusColors[activeRequest.status]}>{statusLabels[activeRequest.status]}</Badge></div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{detailFields.map(([label, value]) => <div key={label} className="rounded-md bg-muted/30 p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-sm font-medium">{value}</p></div>)}</div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{detailFields.map(([label, value]) => <div key={label} className="min-w-0 rounded-md bg-muted/30 p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-sm font-medium [overflow-wrap:anywhere]">{value}</p></div>)}</div>
             <section className="rounded-lg border border-border p-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="font-semibold">Checklist de conformité</h3><p className="text-xs text-muted-foreground">Contrôles automatiques et validation de l'agent</p></div><FileCheck2 className="h-5 w-5 text-primary" /></div><div className="space-y-2">{criteria.map((item) => <label key={item.id} className="flex items-center gap-3 rounded-md border border-border p-2.5 text-sm"><Checkbox checked={item.checked} disabled={item.source === "Auto" || isReadOnly || !processable} onCheckedChange={(checked) => setCriteria((items) => items.map((current) => current.id === item.id && current.source === "Agent" ? { ...current, checked: checked === true } : current))} /><span className="flex-1">{item.label}</span><Badge variant={item.source === "Auto" ? "secondary" : "outline"}>{item.source}</Badge></label>)}</div>{activeRequest.status === "pending" && hasMissingCriteria && !isReadOnly && <p className="mt-3 text-xs text-warning">Complétez tous les critères avant de valider.</p>}</section>
             {activeRequest.rejectionReason && <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm"><p className="font-semibold text-destructive">Motif associé</p><p className="mt-1 whitespace-pre-line">{activeRequest.rejectionReason}</p></div>}
             {!isReadOnly && processable && <div className="flex flex-wrap gap-2">{activeRequest.status === "pending" && <><Button variant="success" disabled={hasMissingCriteria} onClick={() => openDecision("accept")}><CheckCircle /> Valider</Button><Button variant="destructive" onClick={() => openDecision("reject")}><XCircle /> Refuser</Button></>}{(activeRequest.status === "accepted" || activeRequest.status === "rejected") && <Button variant="outline" onClick={() => openDecision("reopen")}><RotateCcw /> Réouvrir (motivé)</Button>}</div>}
             <div className="flex flex-wrap gap-2 border-t border-border pt-4">{(activeRequest.status === "pending" || activeRequest.status === "accepted") && <><Button variant="outline" onClick={() => handleDownload(activeRequest, true)}><Eye /> Aperçu PDF</Button><Button variant="ghost" onClick={() => handleDownload(activeRequest)}><Download /> Télécharger</Button></>}{activeRequest.status === "accepted" && <Button variant="ghost" disabled={sendingEmail === activeRequest.id} onClick={() => handleSendEmail(activeRequest)}><Mail /> {sendingEmail === activeRequest.id ? "Envoi..." : "Relancer l'e-mail"}</Button>}</div>
-            <section><div className="mb-3 flex items-center gap-2"><History className="h-4 w-4 text-primary" /><h3 className="font-semibold">Chronologie en direct</h3></div>{isLoadingHistory ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : historyItems.length === 0 ? <p className="text-sm text-muted-foreground">Aucun événement consigné.</p> : <div className="space-y-3 border-l-2 border-border pl-4">{historyItems.map((item) => <div key={item.id}><div className="flex flex-wrap justify-between gap-2"><Badge variant="outline" className="text-xs">{item.action}</Badge><span className="text-xs text-muted-foreground">{format(new Date(item.date), "dd/MM/yyyy HH:mm", { locale: fr })}</span></div><p className="mt-1 text-sm">{item.comment || "—"}</p><p className="text-xs text-muted-foreground">{item.accountName || "Système"}</p></div>)}</div>}</section>
+            <section>
+              <div className="mb-3 flex items-center gap-2">
+                <History className="h-4 w-4 text-primary" />
+                <h3 className="font-semibold">Chronologie de la demande</h3>
+              </div>
+              {isLoadingHistory ? (
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              ) : historyItems.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Aucun événement consigné.</p>
+              ) : (
+                <div className="space-y-3 border-l-2 border-border pl-4">
+                  {historyItems.map((item) => {
+                    const deliveryFailed = item.action === "ENVOI" && /échec|echec/i.test(item.comment || "");
+
+                    return (
+                      <article
+                        key={item.id}
+                        className={`relative rounded-lg border p-3 ${
+                          deliveryFailed
+                            ? "border-destructive/30 bg-destructive/5"
+                            : "border-border bg-muted/20"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -left-[25px] top-4 h-3 w-3 rounded-full border-2 border-background ${
+                            deliveryFailed ? "bg-destructive" : "bg-primary"
+                          }`}
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline" className="text-xs">{item.action}</Badge>
+                            {deliveryFailed && (
+                              <Badge variant="destructive" className="text-xs">Échec d’envoi</Badge>
+                            )}
+                          </div>
+                          <time className="text-xs text-muted-foreground">
+                            {format(new Date(item.date), "dd MMM yyyy 'à' HH:mm", { locale: fr })}
+                          </time>
+                        </div>
+                        <p className="mt-2 text-sm">{item.comment || "—"}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {item.accountName || "Système"}
+                        </p>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </div>}
         </div>
       </div>

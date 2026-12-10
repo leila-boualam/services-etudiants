@@ -103,7 +103,7 @@ export function AdminSidebar() {
                     : "Service Scolarité"}
                 </span>
               </p>
-              <p className="text-[10px] text-muted-foreground pl-5 truncate">
+              <p className="pl-5 text-[11px] leading-relaxed text-muted-foreground break-words">
                 {currentAdmin?.role === "ADMIN"
                   ? "Scolarité + Conventions"
                   : currentAdmin?.serviceCode === "CONVENTION_STAGE"

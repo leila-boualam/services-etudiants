@@ -45,21 +45,21 @@ export default function AdminDemandes() {
   const roleContext = useMemo(() => {
     if (currentAdmin?.role === "ADMIN") {
       return {
-        title: "Supervision Générale des Demandes",
-        subtitle: "L'administrateur supervise l'ensemble des demandes des deux services (Scolarité et Stages).",
-        badge: "Superviseur (Vue Globale)",
+        title: "Supervision des demandes",
+        subtitle: "Vue globale en lecture seule des services Scolarité et Stages.",
+        badge: "Superviseur",
       };
     }
     if (currentAdmin?.serviceCode === "CONVENTION_STAGE") {
       return {
-        title: "Espace Traitement — Service des Stages",
-        subtitle: "Traitement exclusif des conventions de stage (Initiation, PFA, Technique, PFE).",
+        title: "Traitement des demandes de stage",
+        subtitle: "Gestion des conventions de stage : Initiation, Technique, PFA et PFE.",
         badge: "Service des Stages",
       };
     }
     return {
-      title: "Espace Traitement — Service Scolarité",
-      subtitle: "Traitement des attestations d'inscription, attestations de réussite et relevés de notes.",
+      title: "Traitement des demandes",
+      subtitle: "Gestion des attestations et des relevés de notes.",
       badge: "Service Scolarité",
     };
   }, [currentAdmin]);
@@ -85,20 +85,22 @@ export default function AdminDemandes() {
     <AdminLayout>
       <div className="space-y-6">
         {/* Header contextualisé par acteur */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <h1 className="font-display text-3xl font-bold text-foreground">{roleContext.title}</h1>
-              <Badge variant="secondary" className="text-xs">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className="min-w-0 break-words font-display text-3xl font-bold leading-tight text-foreground">
+                {roleContext.title}
+              </h1>
+              <Badge variant="secondary" className="shrink-0 text-xs">
                 {roleContext.badge}
               </Badge>
             </div>
-            <p className="text-muted-foreground">
+            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base">
               {roleContext.subtitle}
             </p>
           </div>
 
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full shrink-0 xl:w-72">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Rechercher par nom, Apogée, réf..."
@@ -158,10 +160,13 @@ export default function AdminDemandes() {
           <TabsList className="flex-wrap h-auto gap-2 bg-transparent p-0">
             <TabsTrigger
               value="all"
-              className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-lg border border-border px-4 py-2"
+              className="rounded-lg border border-border px-4 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
             >
               <FileText className="mr-2 h-4 w-4" />
-              Toutes les demandes ({pendingDocumentRequests.length})
+              <span>Toutes les demandes</span>
+              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                {pendingDocumentRequests.length}
+              </span>
             </TabsTrigger>
             {availableDocumentTypes.map((type) => {
               const Icon = typeIcons[type];
@@ -170,10 +175,13 @@ export default function AdminDemandes() {
                 <TabsTrigger
                   key={type}
                   value={type}
-                  className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-lg border border-border px-4 py-2"
+                  className="rounded-lg border border-border px-4 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                 >
                   <Icon className="mr-2 h-4 w-4" />
-                  {documentTypeLabels[type]} ({count})
+                  <span>{documentTypeLabels[type]}</span>
+                  <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                    {count}
+                  </span>
                 </TabsTrigger>
               );
             })}
@@ -182,18 +190,28 @@ export default function AdminDemandes() {
           <TabsContent value={activeTab} className="mt-6">
             <Card className="shadow-elegant">
               <CardHeader>
-                <CardTitle className="font-display">
-                  {activeTab === "all"
-                    ? `Toutes les demandes (${filteredRequests.length})`
-                    : `${documentTypeLabels[activeTab]} (${filteredRequests.length})`}
-                </CardTitle>
-                <CardDescription>
-                  {currentAdmin?.role === "ADMIN"
-                    ? "Vue de supervision générale — lecture seule conformément à RG16."
-                    : currentAdmin?.serviceCode === "CONVENTION_STAGE"
-                    ? "Périmètre exclusif : Service des Stages. Contrôlez les critères de stage et prenez une décision."
-                    : "Périmètre exclusif : Service Scolarité. Contrôlez les critères pédagogiques et prenez une décision."}
-                </CardDescription>
+                <div className="flex flex-wrap items-center gap-3">
+                  <CardTitle className="font-display">
+                    {activeTab === "all" ? "Toutes les demandes" : documentTypeLabels[activeTab]}
+                  </CardTitle>
+                  <Badge variant="secondary">{filteredRequests.length}</Badge>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Badge variant="outline">
+                    {currentAdmin?.role === "ADMIN"
+                      ? "Supervision"
+                      : currentAdmin?.serviceCode === "CONVENTION_STAGE"
+                      ? "Service des Stages"
+                      : "Service Scolarité"}
+                  </Badge>
+                  <CardDescription className="min-w-0 flex-1">
+                    {currentAdmin?.role === "ADMIN"
+                      ? "Vue générale en lecture seule, conformément à RG16."
+                      : currentAdmin?.serviceCode === "CONVENTION_STAGE"
+                      ? "Vérifiez les critères de stage avant de prendre une décision."
+                      : "Vérifiez les critères pédagogiques avant de prendre une décision."}
+                  </CardDescription>
+                </div>
               </CardHeader>
               <CardContent>
                 <RequestsTable
