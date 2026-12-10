@@ -129,13 +129,22 @@ export default function AdminReclamations() {
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
           <TabsList className="bg-muted/50">
             <TabsTrigger value="all">
-              Toutes ({stats.total})
+              <span>Toutes</span>
+              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                {stats.total}
+              </span>
             </TabsTrigger>
             <TabsTrigger value="pending">
-              En attente ({stats.pending})
+              <span>En attente</span>
+              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                {stats.pending}
+              </span>
             </TabsTrigger>
             <TabsTrigger value="resolved">
-              Résolues ({stats.resolved})
+              <span>Résolues</span>
+              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                {stats.resolved}
+              </span>
             </TabsTrigger>
           </TabsList>
 
