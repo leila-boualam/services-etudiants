@@ -31,9 +31,10 @@ export function AdminSidebar() {
     navigate("/");
   };
 
-  const displayName = currentAdmin?.firstName && currentAdmin?.lastName
-    ? `${currentAdmin.firstName} ${currentAdmin.lastName}`
-    : (currentAdmin?.name || "Personnel ENSA");
+  const displayName =
+    currentAdmin?.firstName && currentAdmin?.lastName
+      ? `${currentAdmin.firstName} ${currentAdmin.lastName}`
+      : currentAdmin?.name || "Personnel ENSA";
 
   return (
     <aside className="fixed left-0 top-0 z-40 h-screen w-64 border-r border-border bg-card">
@@ -41,15 +42,17 @@ export function AdminSidebar() {
         {/* Header */}
         <div className="flex h-16 items-center gap-3 border-b border-border px-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-transparent overflow-hidden">
-            <img src={logo} alt="ENSA Tétouan" className="h-full w-full object-contain" />
+            <img
+              src={logo}
+              alt="ENSA Tétouan"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div className="flex flex-col">
             <span className="font-display text-sm font-semibold text-foreground">
               Services Étudiants
             </span>
-            <span className="text-xs text-muted-foreground">
-              ENSA Tétouan
-            </span>
+            <span className="text-xs text-muted-foreground">ENSA Tétouan</span>
           </div>
         </div>
 
@@ -66,7 +69,7 @@ export function AdminSidebar() {
                   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
                   isActive
                     ? "bg-primary text-primary-foreground shadow-elegant"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 <Icon className="h-5 w-5" />
@@ -80,9 +83,13 @@ export function AdminSidebar() {
         <div className="border-t border-border p-4">
           <div className="mb-3 rounded-lg bg-muted/60 p-3 space-y-1.5 border border-border/50">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Acteur</p>
-              <Badge 
-                variant={currentAdmin?.role === "ADMIN" ? "default" : "secondary"} 
+              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                Acteur
+              </p>
+              <Badge
+                variant={
+                  currentAdmin?.role === "ADMIN" ? "default" : "secondary"
+                }
                 className="text-[10px] px-2 py-0.5 font-semibold"
               >
                 <ShieldCheck className="w-3 h-3 mr-1" />
@@ -99,16 +106,16 @@ export function AdminSidebar() {
                   {currentAdmin?.role === "ADMIN"
                     ? "Supervision des 2 services"
                     : currentAdmin?.serviceCode === "CONVENTION_STAGE"
-                    ? "Service des Stages"
-                    : "Service Scolarité"}
+                      ? "Service des Stages"
+                      : "Service Scolarité"}
                 </span>
               </p>
-              <p className="text-[10px] text-muted-foreground pl-5 truncate">
+              <p className="pl-5 text-[11px] leading-relaxed text-muted-foreground break-words">
                 {currentAdmin?.role === "ADMIN"
                   ? "Scolarité + Conventions"
                   : currentAdmin?.serviceCode === "CONVENTION_STAGE"
-                  ? "Périmètre : Conventions"
-                  : "Périmètre : Scolarité, Réussite & Relevés"}
+                    ? "Périmètre : Conventions"
+                    : "Périmètre : Scolarité, Réussite & Relevés"}
               </p>
             </div>
           </div>
