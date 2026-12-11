@@ -16,11 +16,12 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost/old_LG_scolarite/old_LG_scolarite/backend',
+        // Apache XAMPP écoute sur le port 80. Le chemin doit passer par index.php,
+        // sinon /back/api/... n'existe pas et la vérification étudiant échoue.
+        target: 'http://127.0.0.1',
         changeOrigin: true,
         secure: false,
-        // Ne pas réécrire le chemin, on veut garder /api dans l'URL
-        rewrite: (path) => path,
+        rewrite: (path) => `/services-etudiants/back/index.php${path}`,
         // Logs pour le débogage (désactivé par défaut, activer si nécessaire)
         // configure: (proxy, options) => {
         //   proxy.on('error', (err, req, res) => {
