@@ -76,6 +76,11 @@ export interface DocumentRequest {
   serviceCode?: "SCOLARITE" | "CONVENTION_STAGE";
   serviceName?: string;
 
+  // Automatic validation flags
+  hasOverlap?: boolean;
+  stageDurationValid?: boolean | null;
+  rattrapageEnCours?: boolean;
+
   // Reclamation fields
   reclamationSubject?: string;
   reclamationMessage?: string;
