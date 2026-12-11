@@ -1,19 +1,36 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { ComplaintsTable } from "@/components/admin/ComplaintsTable";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { StatsCard } from "@/components/admin/StatsCard";
-import { MessageSquare, Clock, CheckCircle, Building2, GraduationCap, LayoutDashboard } from "lucide-react";
+import { KpiWaveCard } from "@/components/admin/KpiWaveCard";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  MessageSquare,
+  Clock,
+  CheckCircle,
+  Building2,
+  GraduationCap,
+  LayoutDashboard,
+  Search,
+} from "lucide-react";
+import { ComplaintNature, complaintNatureLabels } from "@/types";
 import { cn } from "@/lib/utils";
 
 export default function AdminReclamations() {
   const { complaints, allComplaints, currentAdmin, adminServiceFilter, setAdminServiceFilter } = useApp();
-  const [activeTab, setActiveTab] = useState<"all" | "pending" | "resolved">("all");
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [natureFilter, setNatureFilter] = useState<"all" | ComplaintNature>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "resolved">("all");
 
   const isAdmin = currentAdmin?.role === "ADMIN";
-  const isScolarite = currentAdmin?.serviceCode === "SCOLARITE";
   const isStage = currentAdmin?.serviceCode === "CONVENTION_STAGE";
 
   // Stats computed on the visible (filtered) complaints
@@ -23,18 +40,66 @@ export default function AdminReclamations() {
     resolved: complaints.filter((c) => c.status === "resolved").length,
   };
 
+  const statCards = [
+    {
+      id: "total",
+      title: "Total réclamations",
+      value: stats.total,
+      icon: <MessageSquare className="h-5 w-5" />,
+      cardClass: "bg-white/95 border-slate-200/80 dark:bg-card dark:border-border",
+      iconCircleClass: "bg-[#e6efff] text-[#2563eb] dark:bg-blue-500/20 dark:text-blue-400",
+      waveFrom: "#2563eb",
+      waveTo: "#93c5fd",
+    },
+    {
+      id: "pending",
+      title: "En attente",
+      value: stats.pending,
+      icon: <Clock className="h-5 w-5" />,
+      cardClass:
+        "bg-gradient-to-br from-[#fffcf5] to-[#fef7e6] border-[#fde68a]/70 dark:bg-none dark:bg-card dark:border-border",
+      iconCircleClass: "bg-[#fef3c7] text-[#d97706] dark:bg-amber-500/20 dark:text-amber-400",
+      waveFrom: "#f59e0b",
+      waveTo: "#fcd34d",
+    },
+    {
+      id: "resolved",
+      title: "Résolues",
+      value: stats.resolved,
+      icon: <CheckCircle className="h-5 w-5" />,
+      cardClass: "bg-white/95 border-slate-200/80 dark:bg-card dark:border-border",
+      iconCircleClass: "bg-[#10b981] text-white",
+      waveFrom: "#059669",
+      waveTo: "#6ee7b7",
+    },
+  ];
+
   // Admin-level global stats (all complaints, unfiltered)
   const globalStats = {
     scolarite: (allComplaints ?? complaints).filter((c) => c.documentType !== "convention_stage").length,
     stage: (allComplaints ?? complaints).filter((c) => c.documentType === "convention_stage").length,
   };
 
-  const filteredComplaints = complaints
-    .filter((c) => {
-      if (activeTab === "all") return true;
-      return c.status === activeTab;
-    })
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const filteredComplaints = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return complaints
+      .filter((c) => {
+        const matchesStatus = statusFilter === "all" || c.status === statusFilter;
+        const complaintNature = c.nature || "Retard";
+        const matchesNature = natureFilter === "all" || complaintNature === natureFilter;
+        const matchesSearch =
+          !query ||
+          c.referenceNumber.toLowerCase().includes(query) ||
+          c.studentEmail.toLowerCase().includes(query) ||
+          c.subject.toLowerCase().includes(query) ||
+          complaintNature.toLowerCase().includes(query) ||
+          (c.apogee && c.apogee.toLowerCase().includes(query)) ||
+          (c.relatedRequestNumber && c.relatedRequestNumber.toLowerCase().includes(query));
+
+        return matchesStatus && matchesNature && matchesSearch;
+      })
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }, [complaints, searchTerm, natureFilter, statusFilter]);
 
   // Page title/subtitle based on role
   const pageTitle = isAdmin
@@ -105,78 +170,83 @@ export default function AdminReclamations() {
 
         {/* Stats */}
         <div className="grid gap-4 sm:grid-cols-3">
-          <StatsCard
-            title="Total réclamations"
-            value={stats.total}
-            icon={<MessageSquare className="h-6 w-6" />}
-            variant="primary"
-          />
-          <StatsCard
-            title="En attente"
-            value={stats.pending}
-            icon={<Clock className="h-6 w-6" />}
-            variant="warning"
-          />
-          <StatsCard
-            title="Résolues"
-            value={stats.resolved}
-            icon={<CheckCircle className="h-6 w-6" />}
-            variant="success"
-          />
+          {statCards.map((card) => (
+            <KpiWaveCard key={card.id} {...card} id={`reclamations-${card.id}`} />
+          ))}
         </div>
 
-        {/* Tabs */}
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
-          <TabsList className="bg-muted/50">
-            <TabsTrigger value="all">
-              <span>Toutes</span>
-              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                {stats.total}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="pending">
-              <span>En attente</span>
-              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                {stats.pending}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="resolved">
-              <span>Résolues</span>
-              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                {stats.resolved}
-              </span>
-            </TabsTrigger>
-          </TabsList>
+        {/* Main Complaints Card */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-[0_8px_30px_rgb(15,41,74,0.06)] dark:border-border dark:bg-card">
+          {/* Toolbar Header */}
+          <div className="flex flex-col gap-3 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0f294a] text-white shadow-sm">
+                <svg viewBox="0 0 20 20" fill="none" className="h-5 w-5" aria-hidden="true">
+                  <rect x="3" y="4.5" width="4" height="2" rx="1" fill="currentColor" />
+                  <rect x="9" y="4.5" width="8" height="2" rx="1" fill="currentColor" opacity="0.85" />
+                  <rect x="3" y="9" width="8" height="2" rx="1" fill="currentColor" opacity="0.85" />
+                  <rect x="13" y="9" width="4" height="2" rx="1" fill="currentColor" />
+                  <rect x="3" y="13.5" width="5" height="2" rx="1" fill="currentColor" />
+                  <rect x="10" y="13.5" width="7" height="2" rx="1" fill="currentColor" opacity="0.85" />
+                </svg>
+              </div>
+              <h2 className="font-sans text-lg font-bold tracking-tight text-[#0f294a] dark:text-foreground">
+                Toutes les réclamations
+              </h2>
+            </div>
 
-          <TabsContent value={activeTab} className="mt-6">
-            <Card className="shadow-elegant">
-              <CardHeader>
-                <CardTitle className="font-display">
-                  {activeTab === "all"
-                    ? "Toutes les réclamations"
-                    : activeTab === "pending"
-                    ? "Réclamations en attente"
-                    : "Réclamations résolues"}
-                </CardTitle>
-                <CardDescription>
-                  {filteredComplaints.length} réclamation(s)
-                  {isAdmin && adminServiceFilter !== "ALL" && (
-                    <span className="ml-2 text-xs">
-                      — filtré : {adminServiceFilter === "SCOLARITE" ? "Service Scolarité" : "Service des Stages"}
-                    </span>
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ComplaintsTable
-                  complaints={filteredComplaints}
-                  enablePagination={true}
-                  itemsPerPage={6}
+            {/* Search + Nature + Status Filters */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative flex-1 sm:w-64 sm:flex-initial">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  placeholder="Rechercher une réclamation..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="h-9 rounded-full border-slate-200 bg-slate-50/70 pl-9 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus-visible:ring-blue-500/30 dark:border-border dark:bg-background dark:text-foreground"
                 />
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+              </div>
+
+              <Select
+                value={natureFilter}
+                onValueChange={(value) => setNatureFilter(value as "all" | ComplaintNature)}
+              >
+                <SelectTrigger className="h-9 w-auto min-w-[165px] gap-2 rounded-full border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-none hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground">
+                  <SelectValue placeholder="Toutes les natures" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Toutes les natures</SelectItem>
+                  {(Object.keys(complaintNatureLabels) as ComplaintNature[]).map((nature) => (
+                    <SelectItem key={nature} value={nature}>
+                      {complaintNatureLabels[nature]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={statusFilter}
+                onValueChange={(value) => setStatusFilter(value as "all" | "pending" | "resolved")}
+              >
+                <SelectTrigger className="h-9 w-auto min-w-[155px] gap-2 rounded-full border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-none hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground">
+                  <SelectValue placeholder="Tous les statuts" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les statuts</SelectItem>
+                  <SelectItem value="pending">Ouverte</SelectItem>
+                  <SelectItem value="resolved">Clôturée</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Complaints Table */}
+          <ComplaintsTable
+            complaints={filteredComplaints}
+            enablePagination={true}
+            itemsPerPage={6}
+          />
+        </div>
       </div>
     </AdminLayout>
   );

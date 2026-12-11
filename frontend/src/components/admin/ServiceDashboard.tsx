@@ -1,7 +1,9 @@
+import { useNavigate } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";
-import { StatsCard } from "@/components/admin/StatsCard";
+import { KpiWaveCard } from "@/components/admin/KpiWaveCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RequestStatus } from "@/types";
+import { GraduationCap, Check, X, Bell } from "lucide-react";
 
 // Pastilles de statut (couleurs de la maquette)
 const STATUS_BADGE: Record<RequestStatus, { label: string; className: string }> = {
@@ -21,6 +23,7 @@ const STAGE_TYPES = ["Initiation", "Technique", "PFA", "PFE"];
 
 export function ServiceDashboard() {
   const { requests, complaints, currentAdmin, isLoadingRequests } = useApp();
+  const navigate = useNavigate();
 
   // Quel service ? (requests et complaints sont déjà filtrés par AppContext)
   const isStage = currentAdmin?.serviceCode === "CONVENTION_STAGE";
@@ -46,6 +49,58 @@ export function ServiceDashboard() {
   // 3) Les 5 dernières demandes (déjà triées de la plus récente à la plus ancienne)
   const latest = requests.slice(0, 5);
 
+  const kpiCards = [
+    {
+      id: "pending",
+      title: "En attente",
+      value: pending,
+      icon: <GraduationCap className="h-5 w-5" />,
+      cardClass: "bg-white/95 border-slate-200/80 dark:bg-card dark:border-border",
+      iconCircleClass: "bg-[#e6efff] text-[#2563eb] dark:bg-blue-500/20 dark:text-blue-400",
+      arrowCircleClass: "bg-[#eef4ff] text-[#3b82f6] dark:bg-blue-500/15 dark:text-blue-400",
+      waveFrom: "#2563eb",
+      waveTo: "#93c5fd",
+      onClick: () => navigate("/admin/demandes"),
+    },
+    {
+      id: "accepted",
+      title: "Traitées",
+      value: accepted,
+      icon: <Check className="h-5 w-5" strokeWidth={3} />,
+      cardClass: "bg-white/95 border-slate-200/80 dark:bg-card dark:border-border",
+      iconCircleClass: "bg-[#10b981] text-white",
+      arrowCircleClass: "bg-[#ecfdf5] text-[#10b981] dark:bg-emerald-500/15 dark:text-emerald-400",
+      waveFrom: "#059669",
+      waveTo: "#6ee7b7",
+      onClick: () => navigate("/admin/historique"),
+    },
+    {
+      id: "rejected",
+      title: "Refusées",
+      value: rejected,
+      icon: <X className="h-5 w-5" strokeWidth={3.5} />,
+      cardClass:
+        "bg-gradient-to-br from-[#fff5f7] to-[#ffecef] border-[#fecdd3]/70 dark:bg-none dark:bg-card dark:border-border",
+      iconCircleClass: "bg-[#ffdce3] text-[#e11d48] dark:bg-rose-500/20 dark:text-rose-400",
+      arrowCircleClass: "bg-[#ffe4e9] text-[#e11d48] dark:bg-rose-500/15 dark:text-rose-400",
+      waveFrom: "#e11d48",
+      waveTo: "#fda4af",
+      onClick: () => navigate("/admin/historique"),
+    },
+    {
+      id: "open-complaints",
+      title: "Réclamations ouvertes",
+      value: openComplaints,
+      icon: <Bell className="h-5 w-5" />,
+      cardClass: "bg-white/95 border-slate-200/80 dark:bg-card dark:border-border",
+      iconCircleClass: "bg-[#ede9fe] text-[#7c3aed] dark:bg-purple-500/20 dark:text-purple-400",
+      arrowCircleClass: "bg-[#f3e8ff] text-[#7c3aed] dark:bg-purple-500/15 dark:text-purple-400",
+      waveFrom: "#7c3aed",
+      waveTo: "#c4b5fd",
+      onClick: () => navigate("/admin/reclamations"),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div>
@@ -57,10 +112,9 @@ export function ServiceDashboard() {
 
       {/* Les 4 compteurs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatsCard title="En attente" value={pending} accentColor="#9a6400" />
-        <StatsCard title="Traitées" value={accepted} accentColor="#12805c" />
-        <StatsCard title="Refusées" value={rejected} accentColor="#c0334d" />
-        <StatsCard title="Réclamations ouvertes" value={openComplaints} accentColor="#0f52d6" />
+        {kpiCards.map((card) => (
+          <KpiWaveCard key={card.id} {...card} id={`dashboard-${card.id}`} />
+        ))}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">

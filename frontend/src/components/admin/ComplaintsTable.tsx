@@ -41,6 +41,13 @@ import { getComplaintDetails, type ComplaintDetails } from "@/lib/api";
 import { TablePagination } from "./TablePagination";
 import { usePagination } from "@/hooks/usePagination";
 
+const natureBadgeStyles: Record<string, string> = {
+  Retard: "bg-[#dbeafe] text-[#2563eb] hover:bg-[#dbeafe] dark:bg-blue-500/20 dark:text-blue-300",
+  "Refus contesté": "bg-[#93c5fd]/55 text-[#1d4ed8] hover:bg-[#93c5fd]/55 dark:bg-blue-600/25 dark:text-blue-200",
+  "Document non reçu": "bg-[#e0f2fe] text-[#0369a1] hover:bg-[#e0f2fe] dark:bg-sky-500/20 dark:text-sky-300",
+  "Document erroné": "bg-[#e0e7ff] text-[#4338ca] hover:bg-[#e0e7ff] dark:bg-indigo-500/20 dark:text-indigo-300",
+};
+
 interface ComplaintsTableProps {
   complaints: Complaint[];
   enablePagination?: boolean;
@@ -75,7 +82,7 @@ export function ComplaintsTable({
 
   const pagination = usePagination({
     data: complaints,
-    itemsPerPage: enablePagination ? itemsPerPage : complaints.length,
+    itemsPerPage: enablePagination ? itemsPerPage : Math.max(complaints.length, 1),
   });
 
   const displayComplaints = enablePagination ? pagination.paginatedData : complaints;
@@ -131,104 +138,139 @@ export function ComplaintsTable({
 
   return (
     <>
-      <div className="rounded-lg border border-border bg-card overflow-hidden">
+      <div className="overflow-x-auto">
         <Table>
           <TableHeader>
-            <TableRow className="bg-muted/50">
-              <TableHead className="font-semibold">Date</TableHead>
-              <TableHead className="font-semibold">N° Référence</TableHead>
-              <TableHead className="font-semibold">Étudiant</TableHead>
-              <TableHead className="font-semibold">Nature</TableHead>
-              <TableHead className="font-semibold">Objet</TableHead>
-              <TableHead className="font-semibold">Statut</TableHead>
-              <TableHead className="text-right font-semibold">Actions</TableHead>
+            <TableRow className="border-y border-slate-200/70 bg-[#edf3fc] hover:bg-[#edf3fc] dark:border-border dark:bg-muted/50 dark:hover:bg-muted/50">
+              <TableHead className="py-3 pl-6 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
+                Date
+              </TableHead>
+              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
+                N° Référence
+              </TableHead>
+              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
+                Étudiant
+              </TableHead>
+              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
+                Nature
+              </TableHead>
+              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
+                Objet
+              </TableHead>
+              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
+                Statut
+              </TableHead>
+              <TableHead className="py-3 pr-6 text-right text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
+                Actions
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {displayComplaints.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="h-28 text-center text-sm text-muted-foreground">
                   Aucune réclamation trouvée
                 </TableCell>
               </TableRow>
             ) : (
-              displayComplaints.map((complaint) => (
-                <TableRow key={complaint.id} className="hover:bg-muted/30 transition-colors">
-                  <TableCell className="text-muted-foreground">
-                    {format(new Date(complaint.createdAt), "dd MMM yyyy", { locale: fr })}
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">{complaint.referenceNumber}</TableCell>
-                  <TableCell className="font-medium">{complaint.studentEmail}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary" className="font-normal text-xs">
-                      {complaint.nature || "Retard"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="max-w-[200px] truncate">{complaint.subject}</TableCell>
-                  <TableCell>
-                    <Badge
-                      variant="outline"
-                      className={
-                        complaint.status === "pending"
-                          ? "bg-warning/10 text-warning border-warning/20"
-                          : "bg-success/10 text-success border-success/20"
-                      }
-                    >
-                      {complaint.status === "pending" ? "Ouverte" : "Clôturée"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <TooltipProvider>
-                      <div className="flex items-center justify-end gap-1">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleViewDetails(complaint)}
-                              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                            >
-                              <Eye className="h-4 w-4" />
-                              <span className="sr-only">Voir détails</span>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Voir détails</TooltipContent>
-                        </Tooltip>
+              displayComplaints.map((complaint) => {
+                const natureLabel = complaint.nature || "Retard";
+                const natureClass =
+                  natureBadgeStyles[natureLabel] ??
+                  "bg-[#dbeafe] text-[#2563eb] hover:bg-[#dbeafe] dark:bg-blue-500/20 dark:text-blue-300";
 
-                        {!canProcessComplaint(complaint) && (
+                return (
+                  <TableRow
+                    key={complaint.id}
+                    className="border-b border-slate-100 transition-colors last:border-b-0 hover:bg-slate-50/70 dark:border-border/60 dark:hover:bg-muted/30"
+                  >
+                    <TableCell className="min-w-[95px] py-3.5 pl-6 text-[13px] leading-snug text-slate-600 dark:text-muted-foreground">
+                      {format(new Date(complaint.createdAt), "dd MMM yyyy", { locale: fr })}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap py-3.5 text-[13px] font-semibold text-slate-800 dark:text-foreground">
+                      {complaint.referenceNumber}
+                    </TableCell>
+                    <TableCell className="py-3.5 text-[13px] text-slate-700 dark:text-foreground">
+                      {complaint.studentEmail}
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      <Badge
+                        variant="secondary"
+                        className={`rounded-full border-0 px-3 py-1 text-center text-xs font-medium leading-tight ${natureClass}`}
+                      >
+                        {natureLabel}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="max-w-[220px] truncate py-3.5 text-[13px] text-slate-700 dark:text-foreground">
+                      {complaint.subject}
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      <Badge
+                        variant="outline"
+                        className={
+                          complaint.status === "pending"
+                            ? "rounded-full border-0 bg-[#ffedd5] px-3.5 py-1 text-xs font-semibold text-[#ea580c] dark:bg-amber-500/20 dark:text-amber-300"
+                            : "rounded-full border-0 bg-[#d1fae5] px-3.5 py-1 text-xs font-semibold text-[#059669] dark:bg-emerald-500/20 dark:text-emerald-300"
+                        }
+                      >
+                        {complaint.status === "pending" ? "Ouverte" : "Clôturée"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="py-3.5 pr-6 text-right">
+                      <TooltipProvider>
+                        <div className="flex items-center justify-end gap-1.5">
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground bg-muted/50 cursor-default">
-                                <ShieldAlert className="h-3 w-3" />
-                                Supervision
-                              </span>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleViewDetails(complaint)}
+                                className="h-7 rounded-full bg-[#e0ecff] px-3.5 text-[#2563eb] hover:bg-[#cfe0ff] hover:text-[#1d4ed8] dark:bg-primary/15 dark:text-primary"
+                              >
+                                <Eye className="h-4 w-4" />
+                                <span className="sr-only">Voir détails</span>
+                              </Button>
                             </TooltipTrigger>
-                            <TooltipContent>Vue superviseur — traitement réservé au service compétent</TooltipContent>
+                            <TooltipContent>Voir détails</TooltipContent>
                           </Tooltip>
-                        )}
-                      </div>
-                    </TooltipProvider>
-                  </TableCell>
-                </TableRow>
-              ))
+
+                          {!canProcessComplaint(complaint) && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="inline-flex cursor-default items-center gap-1 rounded-full bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground">
+                                  <ShieldAlert className="h-3 w-3" />
+                                  Supervision
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent>Vue superviseur — traitement réservé au service compétent</TooltipContent>
+                            </Tooltip>
+                          )}
+                        </div>
+                      </TooltipProvider>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
       </div>
 
-      {enablePagination && (
-        <TablePagination
-          currentPage={pagination.currentPage}
-          totalPages={pagination.totalPages}
-          onPageChange={pagination.goToPage}
-          onPrevious={pagination.previousPage}
-          onNext={pagination.nextPage}
-          canGoPrevious={pagination.canGoPrevious}
-          canGoNext={pagination.canGoNext}
-          startIndex={pagination.startIndex}
-          endIndex={pagination.endIndex}
-          totalItems={pagination.totalItems}
-        />
+      {enablePagination && pagination.totalPages > 1 && (
+        <div className="border-t border-slate-100 px-6 pb-4 pt-1 dark:border-border">
+          <TablePagination
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            onPageChange={pagination.goToPage}
+            onPrevious={pagination.previousPage}
+            onNext={pagination.nextPage}
+            canGoPrevious={pagination.canGoPrevious}
+            canGoNext={pagination.canGoNext}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            totalItems={pagination.totalItems}
+          />
+        </div>
       )}
 
       {/* Complaint Detail Dialog */}
