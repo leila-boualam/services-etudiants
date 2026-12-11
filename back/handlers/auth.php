@@ -8,37 +8,74 @@ declare(strict_types=1);
  *
  * Routes (déclarées dans backend/index.php) :
  *   - POST /api/login (handle_login)
+ *
+ * Règles du cahier des charges (§3.3, EF18) :
+ *   - identifiant + mot de passe ;
+ *   - message UNIQUE en cas d'erreur (on ne dit jamais ce qui est faux) ;
+ *   - un compte désactivé ne peut pas se connecter ;
+ *   - un compte appartient à un service (AGENT) ou est ADMIN.
  */
+
+// Hash bcrypt factice : sert à faire le même travail quand le compte n'existe pas,
+// pour que le temps de réponse ne révèle pas si l'identifiant existe.
+const LOGIN_DUMMY_HASH = '$2y$10$.ajLuUziAHbVRR8XxbOr3.BuHmSivZ8W7Ihkmsmoop4hHWSUOHrJm';
+const LOGIN_ERROR_MESSAGE = 'Identifiants incorrects ou compte inactif';
 
 function handle_login(PDO $pdo): void
 {
-    $input = json_decode(file_get_contents('php://input'), true);
-    $identifier = trim($input['identifier'] ?? $input['email'] ?? '');
+    $input = json_decode(file_get_contents('php://input') ?: '', true);
+    if (!is_array($input)) {
+        send_error('Requête invalide', 400);
+    }
+
+    $identifier = trim((string)($input['identifier'] ?? $input['email'] ?? ''));
     $password = (string)($input['password'] ?? '');
 
-    if (empty($identifier) || empty($password)) {
+    if ($identifier === '' || $password === '') {
         send_error('Identifiant et mot de passe requis', 400);
+    }
+    if (strlen($identifier) > 150 || strlen($password) > 200) {
+        send_error(LOGIN_ERROR_MESSAGE, 401);
     }
 
     $sql = <<<SQL
-SELECT 
+SELECT
     c.id_compte, c.nom, c.prenom, c.email, c.login, c.password, c.role, c.id_service, c.actif,
     s.code AS service_code, s.nom_service
 FROM compte c
 LEFT JOIN service s ON s.id_service = c.id_service
-WHERE (c.email = :id OR c.login = :id) AND c.actif = 1
+WHERE (LOWER(c.email) = LOWER(:id_email) OR LOWER(c.login) = LOWER(:id_login)) AND c.actif = 1
+LIMIT 1
 SQL;
 
     $stmt = $pdo->prepare($sql);
-    $stmt->execute([':id' => $identifier]);
+    $stmt->execute([':id_email' => $identifier, ':id_login' => $identifier]);
     $account = $stmt->fetch();
 
-    if (!$account) {
-        send_error('Identifiants incorrects ou compte inactif', 401);
+    // Toujours exécuter password_verify (même si le compte n'existe pas)
+    $hash = $account ? (string)$account['password'] : LOGIN_DUMMY_HASH;
+    $passwordOk = password_verify($password, $hash);
+
+    if (!$account || !$passwordOk) {
+        send_error(LOGIN_ERROR_MESSAGE, 401);
     }
 
-    if (!password_verify($password, $account['password'])) {
-        send_error('Identifiants incorrects ou compte inactif', 401);
+    // Incohérence de données : un AGENT doit être rattaché à un service
+    if ($account['role'] === 'AGENT' && empty($account['id_service'])) {
+        send_error(LOGIN_ERROR_MESSAGE, 401);
+    }
+
+    // Met à jour le hash si l'algorithme par défaut de PHP a évolué
+    if (password_needs_rehash($hash, PASSWORD_DEFAULT)) {
+        try {
+            $upd = $pdo->prepare('UPDATE compte SET password = :p WHERE id_compte = :id');
+            $upd->execute([
+                ':p' => password_hash($password, PASSWORD_DEFAULT),
+                ':id' => $account['id_compte'],
+            ]);
+        } catch (\Throwable $e) {
+            error_log('Rehash mot de passe impossible : ' . $e->getMessage());
+        }
     }
 
     send_json([

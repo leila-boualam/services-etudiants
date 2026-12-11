@@ -2,6 +2,7 @@
 frontend/vendor/
 frontend/node_modules/
 backend/vendor/
+back/vendor/
 frontend/vendor/
 frontend/composer.lock
 frontend/package-lock.json
