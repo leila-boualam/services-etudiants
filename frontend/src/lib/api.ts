@@ -228,7 +228,11 @@ export async function updateRequestStatus(
     throw new Error("Le motif de réouverture est obligatoire.");
   }
 
-  return fetchJson<{ ok: boolean }>(`/api/requests/${id}/status`, {
+  return fetchJson<{
+    ok: boolean;
+    emailSent: boolean | null;
+    emailMessage: string | null;
+  }>(`/api/requests/${id}/status`, {
     method: "POST",
     body: JSON.stringify({ status, adminId, rejectionReason }),
   });

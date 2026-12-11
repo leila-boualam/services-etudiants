@@ -10,7 +10,9 @@ import { ComplaintNature } from "@/types";
 
 const complaintSchema = z.object({
   email: z.string().email("Format d'email invalide"),
-  apogee: z.string().regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
+  apogee: z
+    .string()
+    .regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
   cin: z.string().min(1, "Le CIN est obligatoire"),
   nature: z.enum(["Retard", "Refus contesté", "Document non reçu", "Document erroné"], {
     errorMap: () => ({ message: "Veuillez choisir la nature de la réclamation" }),

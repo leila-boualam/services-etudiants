@@ -1,6 +1,7 @@
 {
-    "require": {
-        "dompdf/dompdf": "^3.1",
-        "phpmailer/phpmailer": "^7.5"
-    }
+  "require": {
+    "dompdf/dompdf": "^3.1",
+    "phpmailer/phpmailer": "^7.5",
+    "khaled.alshamaa/ar-php": "6.0"
+  }
 }

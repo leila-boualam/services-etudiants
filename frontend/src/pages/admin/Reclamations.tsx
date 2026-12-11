@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { ComplaintsTable, ComplaintDetail } from "@/components/admin/ComplaintsTable";
@@ -54,8 +54,8 @@ export default function AdminReclamations() {
   const subtitle = isAdmin
     ? "Vue d'ensemble en lecture seule des deux services"
     : isStage
-    ? "Réclamations relatives aux conventions de stage"
-    : "Réclamations relatives aux attestations et relevés de notes";
+      ? "Réclamations relatives aux conventions de stage"
+      : "Réclamations relatives aux attestations et relevés de notes";
 
   const stats = [
     { label: "Total réclamations", value: counts.total, bar: "bg-blue-600 opacity-30" },

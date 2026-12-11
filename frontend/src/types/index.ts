@@ -9,7 +9,11 @@ export type RequestStatus = "pending" | "accepted" | "rejected";
 
 export type StageType = "Initiation" | "Technique" | "PFA" | "PFE";
 
-export type ComplaintNature = "Retard" | "Refus contesté" | "Document non reçu" | "Document erroné";
+export type ComplaintNature =
+  | "Retard"
+  | "Refus contesté"
+  | "Document non reçu"
+  | "Document erroné";
 export type ComplaintResult = "Fondée" | "Non fondée" | "Sans objet";
 
 export interface Student {
@@ -72,6 +76,11 @@ export interface DocumentRequest {
   serviceCode?: "SCOLARITE" | "CONVENTION_STAGE";
   serviceName?: string;
 
+  // Automatic validation flags
+  hasOverlap?: boolean;
+  stageDurationValid?: boolean | null;
+  rattrapageEnCours?: boolean;
+
   // Reclamation fields
   reclamationSubject?: string;
   reclamationMessage?: string;
@@ -82,7 +91,14 @@ export interface RequestHistoryItem {
   id: number;
   requestId: number | string;
   accountName?: string;
-  action: "DEPOT" | "CONTROLE" | "VALIDATION" | "REFUS" | "GENERATION" | "ENVOI" | "REOUVERTURE";
+  action:
+    | "DEPOT"
+    | "CONTROLE"
+    | "VALIDATION"
+    | "REFUS"
+    | "GENERATION"
+    | "ENVOI"
+    | "REOUVERTURE";
   comment?: string;
   date: string;
 }
