@@ -180,10 +180,16 @@ export function RequestsTable({
       requests.map(async (request) => {
         try {
           const items = await getRequestHistory(request.id);
-          const last = items[items.length - 1];
           return [
             request.id,
-            last ? `${last.action} — ${last.comment || "Événement enregistré"}` : "Aucun événement",
+            items.length > 0
+              ? items
+                  .map(
+                    (item) =>
+                      `${formatSafeDate(item.date, "dd/MM/yyyy HH:mm")} — ${item.comment || item.action || "Événement enregistré"}`
+                  )
+                  .join("\n")
+              : "Aucun événement",
           ] as const;
         } catch {
           return [request.id, "Historique indisponible"] as const;
@@ -407,6 +413,83 @@ export function RequestsTable({
       { label: "Semestre concerné", value: activeRequest.semester || "—" },
     ];
   }, [activeRequest]);
+
+  if (historyMode) {
+    return (
+      <div className="overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-[#dbe5f3] bg-[#f4f7ff]">
+                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Réf.</th>
+                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Étudiant</th>
+                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Document</th>
+                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-[#1554e9]">État</th>
+                <th className="w-[300px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Chronologie</th>
+              </tr>
+            </thead>
+            <tbody>
+              {displayRequests.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                    Aucune demande trouvée
+                  </td>
+                </tr>
+              ) : (
+                displayRequests.map((request) => (
+                  <tr key={request.id} className="border-b border-[#dbe5f3] last:border-b-0">
+                    <td className="w-[120px] px-3 py-3 align-top font-mono text-sm font-semibold text-[#0d0f17]">
+                      {request.referenceNumber}
+                    </td>
+                    <td className="w-[150px] px-3 py-3 align-top text-sm font-medium text-[#0d0f17]">
+                      {request.student.firstName} {request.student.lastName}
+                    </td>
+                    <td className="w-[180px] px-3 py-3 align-top text-sm text-[#0d0f17]">
+                      {documentTypeLabels[request.documentType]}
+                    </td>
+                    <td className="w-[110px] px-3 py-3 align-top">
+                      <Badge
+                        variant="outline"
+                        className={cn("rounded-full px-3 py-1 text-xs font-semibold", statusColors[request.status])}
+                      >
+                        {statusLabels[request.status]}
+                      </Badge>
+                    </td>
+                    <td className="w-[300px] px-3 py-3 align-top text-xs leading-5 text-[#0d0f17]">
+                      {(historySummaries[request.id] || "Chargement...").split("\n").map((line, index) => (
+                        <div
+                          key={`${request.id}-${index}`}
+                          className="break-words [overflow-wrap:anywhere]"
+                        >
+                          {line}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        {enablePagination && pagination.totalPages > 1 && (
+          <div className="border-t border-[#dbe5f3] px-3 pb-3 pt-1">
+            <TablePagination
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              onPageChange={pagination.goToPage}
+              onPrevious={pagination.previousPage}
+              onNext={pagination.nextPage}
+              canGoPrevious={pagination.canGoPrevious}
+              canGoNext={pagination.canGoNext}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              totalItems={pagination.totalItems}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <>
