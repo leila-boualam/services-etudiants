@@ -1,537 +1,352 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { fr } from "date-fns/locale";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Loader2, Send, Eye } from "lucide-react";
+import { toast } from "sonner";
 import { Complaint, ComplaintResult, documentTypeLabels } from "@/types";
 import { useApp } from "@/contexts/AppContext";
-import { toast } from "sonner";
-import { Eye, Send, Loader2, ShieldAlert } from "lucide-react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { getComplaintDetails, type ComplaintDetails } from "@/lib/api";
 import { TablePagination } from "./TablePagination";
 import { usePagination } from "@/hooks/usePagination";
 
-const formatSafeDate = (value: Date | string | null | undefined, pattern: string): string => {
-  if (!value) return "—";
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return format(date, pattern, { locale: fr });
+/**
+ * Réclamations côté personnel — mise en page de la maquette :
+ *   panneau gauche : tableau (Réf. | Demande | Étudiant | Nature | État), ligne cliquable
+ *   panneau droit  : détail + traitement (Résultat, Réponse e-mail N5, « Clôturer et répondre »)
+ *
+ * Droits (RG16) : seuls les AGENTS du service concerné répondent.
+ * L'administrateur de la plateforme consulte en lecture seule.
+ */
+
+type ChipTone = "wa" | "bl" | "ok" | "ko";
+const chipTone: Record<ChipTone, string> = {
+  wa: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  bl: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+  ok: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  ko: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
 };
 
-const natureBadgeStyles: Record<string, string> = {
-  Retard: "bg-[#dbeafe] text-[#2563eb] hover:bg-[#dbeafe] dark:bg-blue-500/20 dark:text-blue-300",
-  "Refus contesté": "bg-[#93c5fd]/55 text-[#1d4ed8] hover:bg-[#93c5fd]/55 dark:bg-blue-600/25 dark:text-blue-200",
-  "Document non reçu": "bg-[#e0f2fe] text-[#0369a1] hover:bg-[#e0f2fe] dark:bg-sky-500/20 dark:text-sky-300",
-  "Document erroné": "bg-[#e0e7ff] text-[#4338ca] hover:bg-[#e0e7ff] dark:bg-indigo-500/20 dark:text-indigo-300",
-};
+export function Chip({ tone, children }: { tone: ChipTone; children: React.ReactNode }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-bold ${chipTone[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** État d'une réclamation : Ouverte | Escaladée | Clôturée (§9.5) */
+export function ComplaintStateChip({ complaint }: { complaint: Pick<Complaint, "dbStatus" | "status" | "ageDays"> }) {
+  const state = complaint.dbStatus ?? (complaint.status === "pending" ? "Ouverte" : "Clôturée");
+  if (state === "Escaladée") {
+    return <Chip tone="ko">Escaladée{complaint.ageDays != null ? ` · ${complaint.ageDays} j` : ""}</Chip>;
+  }
+  return <Chip tone={state === "Ouverte" ? "wa" : "ok"}>{state}</Chip>;
+}
+
+const INP =
+  "w-full rounded-[10px] border border-input bg-background px-3 py-2.5 text-[13.5px] text-foreground outline-none transition focus:border-blue-600";
+const FLD = "mb-1 mt-3 block text-[12.5px] font-semibold text-muted-foreground";
+const BTN =
+  "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-[22px] py-[11px] text-[13.5px] font-bold text-white transition hover:-translate-y-px hover:bg-blue-500 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40";
+const SUBSEC = "mt-3 rounded-xl border border-border bg-background p-3.5";
+const SUBSEC_TITLE = "m-0 mb-2 font-sans text-[13px] font-extrabold text-blue-600 dark:text-blue-400";
+const MSG = "mt-3 rounded-[10px] px-3 py-2.5 text-[12.5px] leading-normal";
+
+const fmt = (d?: Date | string | null) => (d ? format(new Date(d), "dd/MM/yyyy") : "—");
+
+// ---------------------------------------------------------------------------
+// Tableau (panneau de gauche)
+// ---------------------------------------------------------------------------
 
 interface ComplaintsTableProps {
   complaints: Complaint[];
+  selectedId?: string | null;
+  onSelect?: (complaint: Complaint) => void;
   enablePagination?: boolean;
   itemsPerPage?: number;
 }
 
 export function ComplaintsTable({
   complaints,
+  selectedId,
+  onSelect,
   enablePagination = false,
-  itemsPerPage = 10,
+  itemsPerPage = 8,
 }: ComplaintsTableProps) {
-  const { respondToComplaint, currentAdmin } = useApp();
-  const [selectedComplaint, setSelectedComplaint] = useState<Complaint | null>(null);
-
-  // RBAC: can this actor process this complaint?
-  const canProcessComplaint = (complaint: Complaint) => {
-    if (!currentAdmin) return true;
-    if (currentAdmin.role === "ADMIN") return true;
-    if (currentAdmin.role === "AGENT") {
-      const isStage = complaint.documentType === "convention_stage";
-      if (currentAdmin.serviceCode === "CONVENTION_STAGE") return isStage;
-      if (currentAdmin.serviceCode === "SCOLARITE") return !isStage;
-    }
-    return false;
-  };
-  const [complaintDetails, setComplaintDetails] = useState<ComplaintDetails | null>(null);
-  const [isLoadingDetails, setIsLoadingDetails] = useState(false);
-  const [isResponding, setIsResponding] = useState(false);
-  const [response, setResponse] = useState("");
-  const [resultat, setResultat] = useState<ComplaintResult>("Fondée");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
   const pagination = usePagination({
     data: complaints,
     itemsPerPage: enablePagination ? itemsPerPage : Math.max(complaints.length, 1),
   });
-
-  const displayComplaints = enablePagination ? pagination.paginatedData : complaints;
-
-  useEffect(() => {
-    if (!selectedComplaint) {
-      setComplaintDetails(null);
-      setIsLoadingDetails(false);
-      return;
-    }
-
-    let cancelled = false;
-    setIsLoadingDetails(true);
-    getComplaintDetails(selectedComplaint.id)
-      .then((details) => {
-        if (!cancelled) {
-          setComplaintDetails(details);
-        }
-      })
-      .catch((error) => {
-        console.error("Erreur lors du chargement des détails:", error);
-        if (!cancelled) {
-          setComplaintDetails(null);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoadingDetails(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedComplaint]);
-
-  const handleViewDetails = (complaint: Complaint) => {
-    setSelectedComplaint(complaint);
-    setIsResponding(false);
-    setResponse("");
-    setResultat("Fondée");
-  };
-
-  const handleStartResponse = () => {
-    setIsResponding(true);
-  };
-
-  const activeComplaintId = complaintDetails?.id ?? selectedComplaint?.id;
-  const activeStatus = complaintDetails?.status ?? selectedComplaint?.status;
-
-  const handleSubmitResponse = async () => {
-    if (!activeComplaintId || !response.trim()) return;
-
-    setIsSubmitting(true);
-    try {
-      await respondToComplaint(activeComplaintId, response, undefined, resultat);
-      toast.success("Réponse envoyée avec succès");
-      setSelectedComplaint(null);
-      setComplaintDetails(null);
-      setIsResponding(false);
-      setResponse("");
-    } catch (error) {
-      toast.error("Erreur lors de l'envoi de la réponse");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const rows = enablePagination ? pagination.paginatedData : complaints;
 
   return (
-    <>
-      <div>
-        <Table>
-          <TableHeader>
-            <TableRow className="border-y border-slate-200/70 bg-[#edf3fc] hover:bg-[#edf3fc] dark:border-border dark:bg-muted/50 dark:hover:bg-muted/50">
-              <TableHead className="py-3 pl-5 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
-                Date
-              </TableHead>
-              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
-                N° Référence
-              </TableHead>
-              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
-                Étudiant
-              </TableHead>
-              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
-                Nature
-              </TableHead>
-              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
-                Objet
-              </TableHead>
-              <TableHead className="py-3 text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
-                Statut
-              </TableHead>
-              <TableHead className="py-3 pr-5 text-right text-[13px] font-semibold text-[#2c4c7c] dark:text-muted-foreground">
-                Actions
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {displayComplaints.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7} className="h-28 text-center text-sm text-muted-foreground">
-                  Aucune réclamation trouvée
-                </TableCell>
-              </TableRow>
+    <div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr>
+              {["Réf.", "Demande", "Étudiant", "Nature", "État"].map((h, i, arr) => (
+                <th
+                  key={h}
+                  className={`bg-muted/50 px-2 py-[9px] text-left text-xs font-bold text-muted-foreground ${
+                    i === 0 ? "rounded-l-lg" : ""
+                  } ${i === arr.length - 1 ? "rounded-r-lg" : ""}`}
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="border-t border-border px-2 py-6 text-center text-muted-foreground">
+                  Aucune réclamation.
+                </td>
+              </tr>
             ) : (
-              displayComplaints.map((complaint) => {
-                const natureLabel = complaint.nature || "Retard";
-                const natureClass =
-                  natureBadgeStyles[natureLabel] ??
-                  "bg-[#dbeafe] text-[#2563eb] hover:bg-[#dbeafe] dark:bg-blue-500/20 dark:text-blue-300";
-
+              rows.map((c) => {
+                const sel = c.id === selectedId;
+                const td = `border-t border-border px-2 py-2.5 align-middle transition ${
+                  sel ? "bg-blue-500/10" : "group-hover:bg-muted/50"
+                }`;
                 return (
-                  <TableRow
-                    key={complaint.id}
-                    className="border-b border-slate-100 transition-colors last:border-b-0 hover:bg-slate-50/70 dark:border-border/60 dark:hover:bg-muted/30"
-                  >
-                    <TableCell className="min-w-[90px] py-3.5 pl-5 text-[13px] leading-snug text-slate-600 dark:text-muted-foreground">
-                      {formatSafeDate(complaint.createdAt, "dd MMM yyyy")}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap py-3.5 text-[13px] font-semibold text-slate-800 dark:text-foreground">
-                      {complaint.referenceNumber}
-                    </TableCell>
-                    <TableCell className="max-w-[200px] truncate py-3.5 text-[13px] text-slate-700 dark:text-foreground">
-                      {complaint.studentEmail}
-                    </TableCell>
-                    <TableCell className="py-3.5">
-                      <Badge
-                        variant="secondary"
-                        className={`rounded-full border-0 px-3 py-1 text-center text-xs font-medium leading-tight ${natureClass}`}
-                      >
-                        {natureLabel}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="max-w-[190px] truncate py-3.5 text-[13px] text-slate-700 dark:text-foreground">
-                      {complaint.subject}
-                    </TableCell>
-                    <TableCell className="py-3.5">
-                      <Badge
-                        variant="outline"
-                        className={
-                          complaint.status === "pending"
-                            ? "rounded-full border-0 bg-[#ffedd5] px-3.5 py-1 text-xs font-semibold text-[#ea580c] dark:bg-amber-500/20 dark:text-amber-300"
-                            : "rounded-full border-0 bg-[#d1fae5] px-3.5 py-1 text-xs font-semibold text-[#059669] dark:bg-emerald-500/20 dark:text-emerald-300"
-                        }
-                      >
-                        {complaint.status === "pending" ? "Ouverte" : "Clôturée"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="py-3.5 pr-5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleViewDetails(complaint)}
-                              aria-label="Voir détails"
-                              className="h-7 rounded-full bg-[#e0ecff] px-3.5 text-[#2563eb] hover:bg-[#cfe0ff] hover:text-[#1d4ed8] dark:bg-primary/15 dark:text-primary"
-                            >
-                              <Eye className="h-4 w-4" />
-                              <span className="sr-only">Voir détails</span>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Voir détails</TooltipContent>
-                        </Tooltip>
-
-                        {!canProcessComplaint(complaint) && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span className="inline-flex cursor-default items-center gap-1 rounded-full bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground">
-                                <ShieldAlert className="h-3 w-3" />
-                                Supervision
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent>Vue superviseur — traitement réservé au service compétent</TooltipContent>
-                          </Tooltip>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
+                  <tr key={c.id} className="group cursor-pointer" onClick={() => onSelect?.(c)}>
+                    <td className={td}>
+                      <b>{c.referenceNumber}</b>
+                    </td>
+                    <td className={td}>{c.relatedRequestNumber ?? "—"}</td>
+                    <td className={`${td} max-w-[180px] truncate`}>{c.studentEmail}</td>
+                    <td className={td}>{c.nature || "Retard"}</td>
+                    <td className={td}>
+                      <ComplaintStateChip complaint={c} />
+                    </td>
+                  </tr>
                 );
               })
             )}
-          </TableBody>
-        </Table>
+          </tbody>
+        </table>
       </div>
 
       {enablePagination && pagination.totalPages > 1 && (
-        <div className="border-t border-slate-100 px-6 pb-4 pt-1 dark:border-border">
-          <TablePagination
-            currentPage={pagination.currentPage}
-            totalPages={pagination.totalPages}
-            onPageChange={pagination.goToPage}
-            onPrevious={pagination.previousPage}
-            onNext={pagination.nextPage}
-            canGoPrevious={pagination.canGoPrevious}
-            canGoNext={pagination.canGoNext}
-            startIndex={pagination.startIndex}
-            endIndex={pagination.endIndex}
-            totalItems={pagination.totalItems}
-          />
+        <TablePagination
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          onPageChange={pagination.goToPage}
+          onPrevious={pagination.previousPage}
+          onNext={pagination.nextPage}
+          canGoPrevious={pagination.canGoPrevious}
+          canGoNext={pagination.canGoNext}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          totalItems={pagination.totalItems}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Détail + traitement (panneau de droite)
+// ---------------------------------------------------------------------------
+
+export function ComplaintDetail({ complaint }: { complaint: Complaint | null }) {
+  const { respondToComplaint, refetchComplaints, currentAdmin } = useApp();
+  const [details, setDetails] = useState<ComplaintDetails | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [resultat, setResultat] = useState<ComplaintResult>("Fondée");
+  const [response, setResponse] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const id = complaint?.id;
+
+  useEffect(() => {
+    setDetails(null);
+    setResultat("Fondée");
+    setResponse("");
+    setError(null);
+    if (!id) return;
+    let cancelled = false;
+    setLoading(true);
+    getComplaintDetails(id)
+      .then((d) => !cancelled && setDetails(d))
+      .catch(() => !cancelled && toast.error("Impossible de charger les détails de la réclamation"))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  if (!complaint) {
+    return <h3 className="m-0 font-sans text-[15.5px] font-extrabold">Aucune réclamation</h3>;
+  }
+  if (loading || !details) {
+    return (
+      <div className="flex items-center gap-2 py-6 text-[13px] text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Chargement...
+      </div>
+    );
+  }
+
+  const closed = details.status === "resolved";
+  const isStage = details.documentType === "convention_stage";
+
+  // RG16 : seul un AGENT du service concerné peut répondre ; l'administrateur consulte seulement
+  const canAnswer =
+    !closed &&
+    currentAdmin?.role === "AGENT" &&
+    (isStage ? currentAdmin.serviceCode === "CONVENTION_STAGE" : currentAdmin.serviceCode === "SCOLARITE");
+
+  const submitAnswer = async () => {
+    if (!response.trim()) {
+      setError("La réponse est obligatoire.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await respondToComplaint(details.id, response.trim(), undefined, resultat);
+      toast.success("Réclamation clôturée — e-mail N5 envoyé à l'étudiant");
+      setDetails(await getComplaintDetails(details.id));
+      refetchComplaints();
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : "Erreur lors de l'envoi de la réponse.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reqStatus = details.relatedRequest?.status;
+  const reqChip =
+    reqStatus === "accepted" ? (
+      <Chip tone="ok">Traitée</Chip>
+    ) : reqStatus === "rejected" ? (
+      <Chip tone="ko">Refusée</Chip>
+    ) : (
+      <Chip tone="wa">En attente</Chip>
+    );
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="m-0 font-sans text-[15.5px] font-extrabold">{details.referenceNumber}</h3>
+        <ComplaintStateChip complaint={details} />
+      </div>
+
+      <div className={SUBSEC}>
+        <h4 className={SUBSEC_TITLE}>
+          {details.nature} — {details.subject}
+        </h4>
+        <p className="m-0 whitespace-pre-wrap text-[12.5px] leading-normal text-muted-foreground">
+          {details.description}
+        </p>
+        <p className="m-0 mt-2 text-[11.5px] text-muted-foreground">Déposée le {fmt(details.createdAt)}</p>
+      </div>
+
+      {/* Étudiant (CIN toujours masqué : RG17) */}
+      <div className="my-3 grid grid-cols-2 gap-2 rounded-xl border border-border bg-background px-3.5 py-3 text-xs">
+        {[
+          ["Étudiant", `${details.student.firstName} ${details.student.lastName}`],
+          ["E-mail", details.student.email],
+          ["N° Apogée", details.student.apogee],
+          ["CIN (masqué)", details.student.cin],
+        ].map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <b className="block text-[10.5px] font-semibold text-muted-foreground">{k}</b>
+            <span className="block truncate">{v}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Demande concernée */}
+      {details.relatedRequest && (
+        <div className={SUBSEC}>
+          <h4 className={SUBSEC_TITLE}>Demande concernée</h4>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+            <span>
+              <b>{details.relatedRequest.referenceNumber}</b> ·{" "}
+              {documentTypeLabels[details.relatedRequest.documentType as keyof typeof documentTypeLabels]}
+            </span>
+            {reqChip}
+          </div>
+          <p className="m-0 mt-1.5 text-[11.5px] text-muted-foreground">
+            Déposée le {fmt(details.relatedRequest.requestDate)}
+          </p>
         </div>
       )}
 
-      {/* Complaint Detail Dialog */}
-      <Dialog
-        open={!!selectedComplaint}
-        onOpenChange={(open) => {
-          if (!open) setSelectedComplaint(null);
-        }}
-      >
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="font-display">Détails de la réclamation</DialogTitle>
-            <DialogDescription>
-              Soumise le {selectedComplaint && formatSafeDate(selectedComplaint.createdAt, "dd MMMM yyyy à HH:mm")}
-            </DialogDescription>
-          </DialogHeader>
-          {isLoadingDetails ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              <span className="ml-2 text-muted-foreground">Chargement des détails...</span>
-            </div>
-          ) : selectedComplaint ? (
-            <div className="space-y-4">
-              {/* Student Information */}
-              <div className="rounded-lg border border-border bg-card p-4">
-                <h3 className="font-semibold mb-3">Informations de l'étudiant</h3>
-                <div className="grid grid-cols-2 gap-4">
-                  {(complaintDetails?.student?.firstName || complaintDetails?.student?.lastName) && (
-                    <div>
-                      <p className="text-sm text-muted-foreground">Nom complet</p>
-                      <p className="font-medium">
-                        {complaintDetails.student.firstName} {complaintDetails.student.lastName}
-                      </p>
-                    </div>
-                  )}
-                  <div>
-                    <p className="text-sm text-muted-foreground">Email</p>
-                    <p className="font-medium">
-                      {complaintDetails?.student?.email || selectedComplaint.studentEmail}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">N° Apogée</p>
-                    <p className="font-mono">
-                      {complaintDetails?.student?.apogee || selectedComplaint.apogee || "—"}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">CIN</p>
-                    <p className="font-mono">
-                      {complaintDetails?.student?.cin || selectedComplaint.cin || "—"}
-                    </p>
-                  </div>
-                </div>
-              </div>
+      {/* Escalade (§9.5) : alerte visible du service et de l'administrateur */}
+      {!closed && details.escalated && (
+        <div className={`${MSG} bg-rose-500/15 text-rose-700 dark:text-rose-300`}>
+          <b>Réclamation escaladée</b> : non traitée depuis {details.ageDays} jours (délai de traitement : 5 jours).
+          {currentAdmin?.role === "AGENT" ? " À traiter en priorité." : ""}
+        </div>
+      )}
 
-              {/* Related Document Information */}
-              {complaintDetails?.relatedRequest ? (
-                <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-                  <h3 className="font-semibold mb-3">Document concerné par la réclamation</h3>
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <p className="text-sm text-muted-foreground">N° de référence</p>
-                        <p className="font-mono font-medium">{complaintDetails.relatedRequest.referenceNumber}</p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">Type de document</p>
-                        <p className="font-medium">
-                          {documentTypeLabels[complaintDetails.relatedRequest.documentType as keyof typeof documentTypeLabels] ||
-                            complaintDetails.relatedRequest.documentType}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">Statut</p>
-                        <Badge
-                          variant="outline"
-                          className={
-                            complaintDetails.relatedRequest.status === "pending"
-                              ? "bg-warning/10 text-warning border-warning/20"
-                              : complaintDetails.relatedRequest.status === "accepted"
-                                ? "bg-success/10 text-success border-success/20"
-                                : "bg-destructive/10 text-destructive border-destructive/20"
-                          }
-                        >
-                          {complaintDetails.relatedRequest.status === "pending"
-                            ? "En attente"
-                            : complaintDetails.relatedRequest.status === "accepted"
-                              ? "Traitée"
-                              : "Refusée"}
-                        </Badge>
-                      </div>
-                      <div>
-                        <p className="text-sm text-muted-foreground">Date de demande</p>
-                        <p className="font-medium">
-                          {formatSafeDate(complaintDetails.relatedRequest.requestDate, "dd MMMM yyyy")}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : selectedComplaint.relatedRequestNumber ? (
-                <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-                  <h3 className="font-semibold mb-2">Document concerné par la réclamation</h3>
-                  <p className="text-sm text-muted-foreground">N° de référence</p>
-                  <p className="font-mono font-medium">{selectedComplaint.relatedRequestNumber}</p>
-                </div>
-              ) : null}
+      {/* Clôturée : résultat + réponse tracée au nom de l'agent */}
+      {closed && (
+        <div className={`${MSG} bg-emerald-500/15 text-emerald-700 dark:text-emerald-300`}>
+          <b>
+            Clôturée ({details.result}){details.responderName ? ` par ${details.responderName}` : ""}
+          </b>
+          <br />
+          <span className="whitespace-pre-wrap">{details.response}</span>
+          {details.respondedAt && <div className="mt-1 text-[11.5px] opacity-80">Le {fmt(details.respondedAt)}</div>}
+        </div>
+      )}
 
-              {/* Complaint Details */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm text-muted-foreground">Nature de la réclamation</p>
-                  <Badge variant="secondary" className="mt-1">
-                    {complaintDetails?.nature || selectedComplaint.nature || "Retard"}
-                  </Badge>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Statut de la réclamation</p>
-                  <Badge
-                    variant="outline"
-                    className={`mt-1 ${
-                      activeStatus === "pending"
-                        ? "bg-warning/10 text-warning border-warning/20"
-                        : "bg-success/10 text-success border-success/20"
-                    }`}
-                  >
-                    {activeStatus === "pending" ? "Ouverte" : "Clôturée"}
-                  </Badge>
-                </div>
-              </div>
+      {/* Traitement : agent du service concerné uniquement */}
+      {canAnswer && (
+        <>
+          <label className={FLD} htmlFor="rcRes">
+            Résultat *
+          </label>
+          <select
+            id="rcRes"
+            className={INP}
+            value={resultat}
+            onChange={(e) => setResultat(e.target.value as ComplaintResult)}
+          >
+            <option value="Fondée">Fondée (erreur de l'administration)</option>
+            <option value="Non fondée">Non fondée (cause extérieure)</option>
+            <option value="Sans objet">Sans objet</option>
+          </select>
 
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Objet</p>
-                <p className="font-medium">{complaintDetails?.subject ?? selectedComplaint.subject}</p>
-              </div>
+          <label className={FLD} htmlFor="rcRep">
+            Réponse e-mail (N5) *
+          </label>
+          <textarea
+            id="rcRep"
+            rows={3}
+            className={INP}
+            placeholder="Explication envoyée à l'étudiant..."
+            value={response}
+            onChange={(e) => setResponse(e.target.value)}
+          />
 
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Description</p>
-                <div className="rounded-lg bg-muted/50 p-3">
-                  <p className="text-sm whitespace-pre-wrap">
-                    {complaintDetails?.description ?? selectedComplaint.description}
-                  </p>
-                </div>
-              </div>
+          {error && <div className={`${MSG} bg-rose-500/15 text-rose-700 dark:text-rose-300`}>{error}</div>}
 
-              {(complaintDetails?.result ?? selectedComplaint.result) && (
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">Résultat</p>
-                  <Badge
-                    variant={(complaintDetails?.result ?? selectedComplaint.result) === "Fondée" ? "default" : "outline"}
-                  >
-                    {complaintDetails?.result ?? selectedComplaint.result}
-                  </Badge>
-                </div>
-              )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" className={BTN} disabled={busy || !response.trim()} onClick={submitAnswer}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Clôturer et répondre
+            </button>
+          </div>
+        </>
+      )}
 
-              {(complaintDetails?.response ?? selectedComplaint.response) && (
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">Réponse de l'administration</p>
-                  <div className="rounded-lg bg-success/5 border border-success/20 p-3">
-                    <p className="text-sm whitespace-pre-wrap">
-                      {complaintDetails?.response ?? selectedComplaint.response}
-                    </p>
-                    {(complaintDetails?.respondedAt ?? selectedComplaint.respondedAt) && (
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Clôturée le{" "}
-                        {formatSafeDate(
-                          complaintDetails?.respondedAt ?? selectedComplaint.respondedAt,
-                          "dd MMMM yyyy à HH:mm"
-                        )}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {activeStatus === "pending" && isResponding && (
-                <div className="space-y-3 border-t pt-3">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">Résultat d'instruction</label>
-                    <Select value={resultat} onValueChange={(val) => setResultat(val as ComplaintResult)}>
-                      <SelectTrigger className="bg-background">
-                        <SelectValue placeholder="Résultat" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Fondée">Fondée (erreur reconnue / régularisation)</SelectItem>
-                        <SelectItem value="Non fondée">Non fondée (critères non remplis)</SelectItem>
-                        <SelectItem value="Sans objet">Sans objet</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium">Votre réponse officielle à l'étudiant</p>
-                    <Textarea
-                      placeholder="Rédigez les explications et la décision..."
-                      rows={4}
-                      value={response}
-                      onChange={(e) => setResponse(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : null}
-          <DialogFooter>
-            {activeStatus === "pending" && !isResponding && selectedComplaint && canProcessComplaint(selectedComplaint) && (
-              <Button onClick={handleStartResponse} className="gap-2">
-                <Send className="h-4 w-4" />
-                Traiter & Répondre
-              </Button>
-            )}
-            {activeStatus === "pending" && !isResponding && selectedComplaint && !canProcessComplaint(selectedComplaint) && (
-              <span className="inline-flex items-center gap-2 text-sm text-muted-foreground px-3 py-2 rounded bg-muted/50">
-                <ShieldAlert className="h-4 w-4" />
-                Traitement réservé au service compétent (vue superviseur)
-              </span>
-            )}
-            {isResponding && (
-              <Button
-                onClick={handleSubmitResponse}
-                disabled={!response.trim() || isSubmitting}
-                className="gap-2"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Envoi...
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4" />
-                    Clôturer & Envoyer la réponse
-                  </>
-                )}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+      {/* Administrateur : lecture seule */}
+      {!closed && !canAnswer && (
+        <div className={`${MSG} flex items-start gap-2 bg-blue-500/15 text-blue-700 dark:text-blue-300`}>
+          <Eye className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Vue superviseur en lecture seule : la réclamation est traitée par les agents du service concerné.
+          </span>
+        </div>
+      )}
+    </div>
   );
 }
