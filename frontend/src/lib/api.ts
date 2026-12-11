@@ -10,7 +10,7 @@ import type {
 
 export class LoginError extends Error {
   constructor(
-    public readonly kind: "network" | "server",
+    public readonly kind: "invalid" | "network" | "server",
     message: string,
   ) {
     super(message);
@@ -261,10 +261,37 @@ export async function getComplaints(service?: string): Promise<Complaint[]> {
 }
 
 export async function loginAdmin(identifier: string, password: string): Promise<AdminUser> {
-  return fetchJson<AdminUser>("/api/login", {
-    method: "POST",
-    body: JSON.stringify({ identifier, password }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, password }),
+    });
+  } catch {
+    throw new LoginError("network", "Serveur injoignable");
+  }
+
+  // 400 / 401 : identifiants refusés (message unique, on ne dit pas ce qui est faux)
+  if (res.status === 400 || res.status === 401) {
+    throw new LoginError("invalid", "Identifiants incorrects");
+  }
+  // Tout le reste (404, 500...) : problème serveur, détail dans la console du navigateur
+  if (!res.ok) {
+    console.error("Login : erreur serveur", res.status, await res.text().catch(() => ""));
+    throw new LoginError("server", `Erreur serveur (${res.status})`);
+  }
+
+  let user: AdminUser;
+  try {
+    user = await res.json();
+  } catch {
+    throw new LoginError("server", "Réponse invalide du serveur");
+  }
+  if (!user || (user.role !== "ADMIN" && user.role !== "AGENT")) {
+    throw new LoginError("server", "Réponse invalide du serveur");
+  }
+  return user;
 }
 
 export async function createRequest(request: {
