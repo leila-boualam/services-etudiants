@@ -279,20 +279,29 @@ export function RequestsTable({
     try {
       const status =
         decision === "accept" ? "accepted" : decision === "reject" ? "rejected" : "pending";
-      await updateRequestStatus(
+      const result = await updateRequestStatus(
         activeRequest.id,
         status,
         String(currentAdmin.id),
         decisionReason.trim() || undefined
       );
       await refreshHistory(activeRequest);
-      toast.success(
-        decision === "accept"
-          ? "Demande validée : PDF généré et e-mail N2 envoyé."
-          : decision === "reject"
-          ? "Demande refusée : notification N3 envoyée."
-          : "Demande réouverte."
-      );
+      if (decision === "accept" || decision === "reject") {
+        if (result.emailSent) {
+          toast.success(
+            decision === "accept"
+              ? "Demande validée : PDF généré et e-mail envoyé."
+              : "Demande refusée : notification envoyée."
+          );
+        } else {
+          toast.warning(
+            result.emailMessage ||
+              "La décision est enregistrée, mais l’e-mail n’a pas pu être envoyé."
+          );
+        }
+      } else {
+        toast.success("Demande réouverte.");
+      }
       setDecision(null);
       setDecisionReason("");
     } catch {
