@@ -55,7 +55,11 @@ interface AppContextType {
     status: "accepted" | "rejected" | "pending",
     adminId?: string,
     rejectionReason?: string,
-  ) => Promise<void>;
+  ) => Promise<{
+    ok: boolean;
+    emailSent: boolean | null;
+    emailMessage: string | null;
+  }>;
   addComplaint: (
     complaint: Omit<Complaint, "id" | "referenceNumber" | "createdAt">,
   ) => Promise<{ id: string; referenceNumber: string }>;
@@ -343,7 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     rejectionReason?: string,
   ) => {
     try {
-      await updateRequestStatusMutation.mutateAsync({
+      return await updateRequestStatusMutation.mutateAsync({
         id,
         status,
         adminId:

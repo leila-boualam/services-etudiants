@@ -9,22 +9,19 @@
  */
 export function formatTimeElapsed(date: Date | string): string {
   const now = new Date();
-  const targetDate = typeof date === 'string' ? new Date(date) : date;
-
+  const targetDate = typeof date === "string" ? new Date(date) : date;
   // Check if date is valid
   if (isNaN(targetDate.getTime())) {
-    return 'Date invalide';
+    return "Date invalide";
   }
 
   const diffMs = now.getTime() - targetDate.getTime();
-
   // If date is in the future, return "dans X"
   if (diffMs < 0) {
     const futureDiffMs = Math.abs(diffMs);
     const futureMinutes = Math.floor(futureDiffMs / (1000 * 60));
     const futureHours = Math.floor(futureMinutes / 60);
     const futureDays = Math.floor(futureHours / 24);
-
     if (futureDays > 0) {
       const remainingHours = futureHours % 24;
       if (remainingHours > 0) {
@@ -32,15 +29,13 @@ export function formatTimeElapsed(date: Date | string): string {
       }
       return `dans ${futureDays}j`;
     }
-
     if (futureHours > 0) {
       const remainingMinutes = futureMinutes % 60;
       if (remainingMinutes > 0) {
-        return `dans ${futureHours}h${remainingMinutes.toString().padStart(2, '0')}`;
+        return `dans ${futureHours}h${remainingMinutes.toString().padStart(2, "0")}`;
       }
       return `dans ${futureHours}h`;
     }
-
     return `dans ${futureMinutes}min`;
   }
 
@@ -51,7 +46,7 @@ export function formatTimeElapsed(date: Date | string): string {
 
   // Less than 1 minute
   if (diffSeconds < 60) {
-    return 'à l\'instant';
+    return "à l'instant";
   }
 
   // Less than 1 hour
@@ -63,7 +58,7 @@ export function formatTimeElapsed(date: Date | string): string {
   if (diffHours < 24) {
     const remainingMinutes = diffMinutes % 60;
     if (remainingMinutes > 0) {
-      return `il y a ${diffHours}h${remainingMinutes.toString().padStart(2, '0')}`;
+      return `il y a ${diffHours}h${remainingMinutes.toString().padStart(2, "0")}`;
     }
     return `il y a ${diffHours}h`;
   }
@@ -82,16 +77,15 @@ export function formatTimeElapsed(date: Date | string): string {
  * @returns A formatted string combining date and elapsed time
  */
 export function formatDateWithElapsed(date: Date | string): string {
-  const targetDate = typeof date === 'string' ? new Date(date) : date;
-
+  const targetDate = typeof date === "string" ? new Date(date) : date;
   if (isNaN(targetDate.getTime())) {
-    return 'Date invalide';
+    return "Date invalide";
   }
 
-  const formattedDate = targetDate.toLocaleDateString('fr-FR', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
+  const formattedDate = targetDate.toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
   });
 
   const elapsed = formatTimeElapsed(date);

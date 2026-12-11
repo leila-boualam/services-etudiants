@@ -6,8 +6,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useApp } from "@/contexts/AppContext";
 import { toast } from "sonner";
 import { MessageSquare, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
@@ -16,12 +28,25 @@ import { ComplaintNature } from "@/types";
 
 const complaintSchema = z.object({
   email: z.string().email("Format d'email invalide"),
-  apogee: z.string().regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
+  apogee: z
+    .string()
+    .regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
   cin: z.string().min(1, "Le CIN est obligatoire"),
-  nature: z.enum(["Retard", "Refus contesté", "Document non reçu", "Document erroné"]),
+  nature: z.enum([
+    "Retard",
+    "Refus contesté",
+    "Document non reçu",
+    "Document erroné",
+  ]),
   relatedRequestNumber: z.string().min(1, "Veuillez sélectionner un document"),
-  subject: z.string().min(1, "L'objet est obligatoire").max(100, "L'objet ne doit pas dépasser 100 caractères"),
-  description: z.string().min(10, "La description doit contenir au moins 10 caractères").max(1000, "La description ne doit pas dépasser 1000 caractères"),
+  subject: z
+    .string()
+    .min(1, "L'objet est obligatoire")
+    .max(100, "L'objet ne doit pas dépasser 100 caractères"),
+  description: z
+    .string()
+    .min(10, "La description doit contenir au moins 10 caractères")
+    .max(1000, "La description ne doit pas dépasser 1000 caractères"),
 });
 
 type FormData = z.infer<typeof complaintSchema>;
@@ -34,7 +59,11 @@ export function ComplaintForm() {
     message: string;
   } | null>(null);
   const [studentDemands, setStudentDemands] = useState<StudentDemand[]>([]);
-  const [verifiedStudent, setVerifiedStudent] = useState<{ email: string; apogee: string; cin: string } | null>(null);
+  const [verifiedStudent, setVerifiedStudent] = useState<{
+    email: string;
+    apogee: string;
+    cin: string;
+  } | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const { addComplaint, validateStudent } = useApp();
 
@@ -77,7 +106,7 @@ export function ComplaintForm() {
         const demands = await getStudentDemands(
           verifiedStudent.email,
           verifiedStudent.apogee,
-          verifiedStudent.cin
+          verifiedStudent.cin,
         );
         setStudentDemands(demands);
       } catch (error) {
@@ -159,21 +188,21 @@ export function ComplaintForm() {
 
       setSubmitResult({
         success: true,
-        message: "Votre réclamation a été enregistrée avec succès. Nous vous répondrons dans les plus brefs délais.",
+        message:
+          "Votre réclamation a été enregistrée avec succès. Nous vous répondrons dans les plus brefs délais.",
       });
-
       toast.success("Réclamation envoyée avec succès !", { duration: 5000 });
       reset();
       setVerifiedStudent(null);
       setStudentDemands([]);
-
       timeoutRef.current = setTimeout(() => {
         setSubmitResult(null);
       }, 5000);
     } catch (error) {
       setSubmitResult({
         success: false,
-        message: "Une erreur est survenue lors de l'envoi de votre réclamation. Veuillez réessayer.",
+        message:
+          "Une erreur est survenue lors de l'envoi de votre réclamation. Veuillez réessayer.",
       });
       toast.error("Erreur lors de l'envoi de la réclamation");
     } finally {
@@ -189,7 +218,9 @@ export function ComplaintForm() {
             <MessageSquare className="h-6 w-6" />
           </div>
           <div>
-            <CardTitle className="font-display text-2xl">Espace Réclamation</CardTitle>
+            <CardTitle className="font-display text-2xl">
+              Espace Réclamation
+            </CardTitle>
             <CardDescription>
               Soumettez votre réclamation concernant une demande de document
             </CardDescription>
@@ -209,7 +240,9 @@ export function ComplaintForm() {
                 className={errors.email ? "border-destructive" : ""}
               />
               {errors.email && (
-                <p className="text-xs text-destructive">{errors.email.message}</p>
+                <p className="text-xs text-destructive">
+                  {errors.email.message}
+                </p>
               )}
             </div>
 
@@ -222,7 +255,9 @@ export function ComplaintForm() {
                 className={errors.apogee ? "border-destructive" : ""}
               />
               {errors.apogee && (
-                <p className="text-xs text-destructive">{errors.apogee.message}</p>
+                <p className="text-xs text-destructive">
+                  {errors.apogee.message}
+                </p>
               )}
             </div>
           </div>
@@ -243,14 +278,18 @@ export function ComplaintForm() {
           {verifiedStudent && (
             <div className="flex items-center gap-2 rounded-lg bg-success/10 p-3 text-success">
               <CheckCircle className="h-4 w-4" />
-              <p className="text-sm font-medium">Informations étudiant validées</p>
+              <p className="text-sm font-medium">
+                Informations étudiant validées
+              </p>
             </div>
           )}
 
           {verifiedStudent && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="relatedRequestNumber">Demande concernée *</Label>
+                <Label htmlFor="relatedRequestNumber">
+                  Demande concernée *
+                </Label>
                 {isLoadingDemands ? (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -263,24 +302,35 @@ export function ComplaintForm() {
                 ) : (
                   <>
                     <Select
-                      onValueChange={(value) => setValue("relatedRequestNumber", value)}
+                      onValueChange={(value) =>
+                        setValue("relatedRequestNumber", value)
+                      }
                     >
                       <SelectTrigger
                         id="relatedRequestNumber"
-                        className={errors.relatedRequestNumber ? "border-destructive" : ""}
+                        className={
+                          errors.relatedRequestNumber
+                            ? "border-destructive"
+                            : ""
+                        }
                       >
                         <SelectValue placeholder="Sélectionner une demande" />
                       </SelectTrigger>
                       <SelectContent>
                         {studentDemands.map((demand) => (
-                          <SelectItem key={demand.id} value={demand.referenceNumber}>
+                          <SelectItem
+                            key={demand.id}
+                            value={demand.referenceNumber}
+                          >
                             {demand.label}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                     {errors.relatedRequestNumber && (
-                      <p className="text-xs text-destructive">{errors.relatedRequestNumber.message}</p>
+                      <p className="text-xs text-destructive">
+                        {errors.relatedRequestNumber.message}
+                      </p>
                     )}
                   </>
                 )}
@@ -290,16 +340,24 @@ export function ComplaintForm() {
                 <Label>Nature de la réclamation *</Label>
                 <Select
                   defaultValue="Retard"
-                  onValueChange={(val) => setValue("nature", val as ComplaintNature)}
+                  onValueChange={(val) =>
+                    setValue("nature", val as ComplaintNature)
+                  }
                 >
                   <SelectTrigger className="bg-background">
                     <SelectValue placeholder="Nature" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Retard">Retard de traitement</SelectItem>
-                    <SelectItem value="Refus contesté">Refus contesté</SelectItem>
-                    <SelectItem value="Document non reçu">Document non reçu</SelectItem>
-                    <SelectItem value="Document erroné">Document erroné</SelectItem>
+                    <SelectItem value="Refus contesté">
+                      Refus contesté
+                    </SelectItem>
+                    <SelectItem value="Document non reçu">
+                      Document non reçu
+                    </SelectItem>
+                    <SelectItem value="Document erroné">
+                      Document erroné
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -315,7 +373,9 @@ export function ComplaintForm() {
               className={errors.subject ? "border-destructive" : ""}
             />
             {errors.subject && (
-              <p className="text-xs text-destructive">{errors.subject.message}</p>
+              <p className="text-xs text-destructive">
+                {errors.subject.message}
+              </p>
             )}
           </div>
 
@@ -329,7 +389,9 @@ export function ComplaintForm() {
               className={errors.description ? "border-destructive" : ""}
             />
             {errors.description && (
-              <p className="text-xs text-destructive">{errors.description.message}</p>
+              <p className="text-xs text-destructive">
+                {errors.description.message}
+              </p>
             )}
           </div>
 
