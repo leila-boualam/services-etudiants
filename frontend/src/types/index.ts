@@ -97,7 +97,9 @@ export interface Complaint {
   subject: string;
   description: string;
   status: "pending" | "resolved";
-  dbStatus?: "Ouverte" | "Clôturée";
+   dbStatus?: "Ouverte" | "Escaladée" | "Clôturée";
+  escalated?: boolean;
+  ageDays?: number;
   result?: ComplaintResult;
   createdAt: Date;
   response?: string;

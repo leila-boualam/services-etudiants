@@ -1,182 +1,147 @@
 import { useState } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { AdminLayout } from "@/components/layout/AdminLayout";
-import { ComplaintsTable } from "@/components/admin/ComplaintsTable";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { StatsCard } from "@/components/admin/StatsCard";
-import { MessageSquare, Clock, CheckCircle, Building2, GraduationCap, LayoutDashboard } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ComplaintsTable, ComplaintDetail } from "@/components/admin/ComplaintsTable";
+
+type Filter = "all" | "open" | "escalated" | "resolved";
+
+const PILL =
+  "rounded-full border border-input bg-background px-3.5 py-2 text-[13px] text-foreground outline-none focus:border-blue-600";
+const PANEL = "rounded-[14px] border border-border bg-card p-[18px] shadow-sm";
 
 export default function AdminReclamations() {
-  const { complaints, allComplaints, currentAdmin, adminServiceFilter, setAdminServiceFilter } = useApp();
-  const [activeTab, setActiveTab] = useState<"all" | "pending" | "resolved">("all");
+  const { complaints, currentAdmin, adminServiceFilter, setAdminServiceFilter } = useApp();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const isAdmin = currentAdmin?.role === "ADMIN";
-  const isScolarite = currentAdmin?.serviceCode === "SCOLARITE";
   const isStage = currentAdmin?.serviceCode === "CONVENTION_STAGE";
 
-  // Stats computed on the visible (filtered) complaints
-  const stats = {
+  type C = (typeof complaints)[number];
+  const isEscalated = (c: C) => c.status === "pending" && c.escalated === true;
+  const isOpen = (c: C) => c.status === "pending" && !c.escalated;
+  const isResolved = (c: C) => c.status === "resolved";
+
+  const counts = {
     total: complaints.length,
-    pending: complaints.filter((c) => c.status === "pending").length,
-    resolved: complaints.filter((c) => c.status === "resolved").length,
+    open: complaints.filter(isOpen).length,
+    escalated: complaints.filter(isEscalated).length,
+    resolved: complaints.filter(isResolved).length,
   };
 
-  // Admin-level global stats (all complaints, unfiltered)
-  const globalStats = {
-    scolarite: (allComplaints ?? complaints).filter((c) => c.documentType !== "convention_stage").length,
-    stage: (allComplaints ?? complaints).filter((c) => c.documentType === "convention_stage").length,
-  };
-
-  const filteredComplaints = complaints
+  const filtered = complaints
     .filter((c) => {
-      if (activeTab === "all") return true;
-      return c.status === activeTab;
+      if (filter === "open") return isOpen(c);
+      if (filter === "escalated") return isEscalated(c);
+      if (filter === "resolved") return isResolved(c);
+      return true;
     })
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    // Les escaladées d'abord, puis les plus récentes
+    .sort((a, b) => {
+      const ea = isEscalated(a) ? 1 : 0;
+      const eb = isEscalated(b) ? 1 : 0;
+      if (ea !== eb) return eb - ea;
+      return b.createdAt.getTime() - a.createdAt.getTime();
+    });
 
-  // Page title/subtitle based on role
-  const pageTitle = isAdmin
-    ? "Réclamations — Supervision globale"
+  const selected = filtered.find((c) => c.id === selectedId) ?? filtered[0] ?? null;
+
+  const title = isAdmin
+    ? "Réclamations — Supervision"
     : isStage
     ? "Réclamations — Service des Stages"
     : "Réclamations — Service Scolarité";
-
-  const pageSubtitle = isAdmin
-    ? "Vue d'ensemble de toutes les réclamations (les deux services)"
+  const subtitle = isAdmin
+    ? "Vue d'ensemble en lecture seule des deux services"
     : isStage
     ? "Réclamations relatives aux conventions de stage"
     : "Réclamations relatives aux attestations et relevés de notes";
 
+  const stats = [
+    { label: "Total réclamations", value: counts.total, bar: "bg-blue-600 opacity-30" },
+    { label: "Ouvertes", value: counts.open, bar: "bg-amber-500 opacity-60" },
+    { label: "Escaladées", value: counts.escalated, bar: "bg-rose-500 opacity-60" },
+    { label: "Clôturées", value: counts.resolved, bar: "bg-emerald-500 opacity-60" },
+  ];
+
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div>
-          <h1 className="font-display text-3xl font-bold text-foreground">{pageTitle}</h1>
-          <p className="text-muted-foreground">{pageSubtitle}</p>
+      <div className="mx-auto max-w-[1200px]">
+        {/* Barre de titre (.tb) */}
+        <div className="mb-[18px] border-b border-border pb-4">
+          <h2 className="m-0 font-sans text-[21px] font-extrabold tracking-tight">{title}</h2>
+          <small className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</small>
         </div>
 
-        {/* Admin: service filter selector */}
-        {isAdmin && (
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-muted-foreground">Filtrer par service :</p>
-            <div className="flex flex-wrap gap-3">
-              <button
-                onClick={() => setAdminServiceFilter("ALL")}
-                className={cn(
-                  "flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors",
-                  adminServiceFilter === "ALL"
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background text-muted-foreground border-border hover:bg-muted/50"
-                )}
-              >
-                <LayoutDashboard className="h-4 w-4" />
-                Tous les services ({globalStats.scolarite + globalStats.stage})
-              </button>
-              <button
-                onClick={() => setAdminServiceFilter("SCOLARITE")}
-                className={cn(
-                  "flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors",
-                  adminServiceFilter === "SCOLARITE"
-                    ? "bg-blue-600 text-white border-blue-600"
-                    : "bg-background text-muted-foreground border-border hover:bg-muted/50"
-                )}
-              >
-                <GraduationCap className="h-4 w-4" />
-                Scolarité ({globalStats.scolarite})
-              </button>
-              <button
-                onClick={() => setAdminServiceFilter("CONVENTION_STAGE")}
-                className={cn(
-                  "flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors",
-                  adminServiceFilter === "CONVENTION_STAGE"
-                    ? "bg-purple-600 text-white border-purple-600"
-                    : "bg-background text-muted-foreground border-border hover:bg-muted/50"
-                )}
-              >
-                <Building2 className="h-4 w-4" />
-                Stages ({globalStats.stage})
-              </button>
-            </div>
+        {counts.escalated > 0 && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-rose-500/15 px-3.5 py-3 text-[12.5px] text-rose-700 dark:text-rose-300">
+            <span>
+              <b>{counts.escalated}</b> réclamation(s) non traitée(s) depuis plus de 5 jours
+              {isAdmin ? " : à signaler au service concerné." : " : à traiter en priorité."}
+            </span>
+            <button
+              type="button"
+              onClick={() => setFilter("escalated")}
+              className="rounded-full px-3 py-1 text-xs font-bold shadow-[inset_0_0_0_2px_currentColor] hover:bg-rose-500/10"
+            >
+              Voir les escaladées
+            </button>
           </div>
         )}
 
-        {/* Stats */}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <StatsCard
-            title="Total réclamations"
-            value={stats.total}
-            icon={<MessageSquare className="h-6 w-6" />}
-            variant="primary"
-          />
-          <StatsCard
-            title="En attente"
-            value={stats.pending}
-            icon={<Clock className="h-6 w-6" />}
-            variant="warning"
-          />
-          <StatsCard
-            title="Résolues"
-            value={stats.resolved}
-            icon={<CheckCircle className="h-6 w-6" />}
-            variant="success"
-          />
+        {/* Cartes de statistiques (.stats) */}
+        <div className="mb-[18px] grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          {stats.map((s) => (
+            <div key={s.label} className="relative overflow-hidden rounded-[14px] border border-border bg-card p-4 shadow-sm">
+              <span className="text-[12.5px] font-semibold text-muted-foreground">{s.label}</span>
+              <b className="mt-1 block font-sans text-[30px] font-extrabold tracking-tight">{s.value}</b>
+              <div className={`absolute inset-x-0 bottom-0 h-[3px] ${s.bar}`} />
+            </div>
+          ))}
         </div>
 
-        {/* Tabs */}
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
-          <TabsList className="bg-muted/50">
-            <TabsTrigger value="all">
-              <span>Toutes</span>
-              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                {stats.total}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="pending">
-              <span>En attente</span>
-              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                {stats.pending}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="resolved">
-              <span>Résolues</span>
-              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                {stats.resolved}
-              </span>
-            </TabsTrigger>
-          </TabsList>
+        {/* Filtres (.filt) */}
+        <div className="mb-3 flex flex-wrap gap-2">
+          {isAdmin && (
+            <select
+              aria-label="Filtrer par service"
+              className={PILL}
+              value={adminServiceFilter}
+              onChange={(e) => setAdminServiceFilter(e.target.value as typeof adminServiceFilter)}
+            >
+              <option value="ALL">Tous les services</option>
+              <option value="SCOLARITE">Scolarité</option>
+              <option value="CONVENTION_STAGE">Stages</option>
+            </select>
+          )}
+          <select
+            aria-label="Filtrer par état"
+            className={PILL}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as Filter)}
+          >
+            <option value="all">Tous les états ({counts.total})</option>
+            <option value="open">Ouvertes ({counts.open})</option>
+            <option value="escalated">Escaladées ({counts.escalated})</option>
+            <option value="resolved">Clôturées ({counts.resolved})</option>
+          </select>
+        </div>
 
-          <TabsContent value={activeTab} className="mt-6">
-            <Card className="shadow-elegant">
-              <CardHeader>
-                <CardTitle className="font-display">
-                  {activeTab === "all"
-                    ? "Toutes les réclamations"
-                    : activeTab === "pending"
-                    ? "Réclamations en attente"
-                    : "Réclamations résolues"}
-                </CardTitle>
-                <CardDescription>
-                  {filteredComplaints.length} réclamation(s)
-                  {isAdmin && adminServiceFilter !== "ALL" && (
-                    <span className="ml-2 text-xs">
-                      — filtré : {adminServiceFilter === "SCOLARITE" ? "Service Scolarité" : "Service des Stages"}
-                    </span>
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ComplaintsTable
-                  complaints={filteredComplaints}
-                  enablePagination={true}
-                  itemsPerPage={6}
-                />
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+        {/* Liste + détail (.grid2 / .panel) */}
+        <div className="grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
+          <div className={PANEL}>
+            <ComplaintsTable
+              complaints={filtered}
+              selectedId={selected?.id}
+              onSelect={(c) => setSelectedId(c.id)}
+              enablePagination
+              itemsPerPage={8}
+            />
+          </div>
+          <div className={PANEL}>
+            <ComplaintDetail key={selected?.id ?? "none"} complaint={selected} />
+          </div>
+        </div>
       </div>
     </AdminLayout>
   );
