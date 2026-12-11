@@ -299,7 +299,9 @@ function send_email_to_student(string $to, string $subject, string $message, boo
     if (file_exists($configFile)) {
         $config = require $configFile;
     }
-    $effectiveService = $serviceName ?: ($config['smtp_from_name'] ?? 'Service Scolarité');
+    $smtpConfig = is_array($config['smtp'] ?? null) ? $config['smtp'] : [];
+    $fromConfig = is_array($config['from'] ?? null) ? $config['from'] : [];
+    $effectiveService = $serviceName ?: ($config['smtp_from_name'] ?? $fromConfig['name'] ?? 'Service Scolarité');
     
     // Vérifier si on est en mode développement
     // Si dev_mode est explicitement défini à false, on ignore la détection automatique
@@ -333,13 +335,13 @@ function send_email_to_student(string $to, string $subject, string $message, boo
             
             // Configuration SMTP depuis le fichier de config ou variables d'environnement
             $mail->isSMTP();
-            $mail->Host = $config['smtp_host'] ?? getenv('SMTP_HOST') ?: 'smtp.gmail.com';
+            $mail->Host = $smtpConfig['host'] ?? $config['smtp_host'] ?? getenv('SMTP_HOST') ?: 'smtp.gmail.com';
             $mail->SMTPAuth = true;
-            $mail->Username = $config['smtp_user'] ?? getenv('SMTP_USER') ?: 'votre-email@gmail.com';
-            $mail->Password = $config['smtp_pass'] ?? getenv('SMTP_PASS') ?: 'votre-mot-de-passe-app';
+            $mail->Username = $smtpConfig['username'] ?? $config['smtp_user'] ?? getenv('SMTP_USER') ?: 'votre-email@gmail.com';
+            $mail->Password = $smtpConfig['password'] ?? $config['smtp_pass'] ?? getenv('SMTP_PASS') ?: 'votre-mot-de-passe-app';
             
             // Déterminer le type de chiffrement selon le port
-            $port = (int)($config['smtp_port'] ?? getenv('SMTP_PORT') ?: 587);
+            $port = (int)($smtpConfig['port'] ?? $config['smtp_port'] ?? getenv('SMTP_PORT') ?: 587);
             $mail->Port = $port;
             
             // Port 465 = SSL, Port 587 = TLS
@@ -350,7 +352,7 @@ function send_email_to_student(string $to, string $subject, string $message, boo
             }
             
             // Expéditeur et destinataire
-            $fromEmail = $config['smtp_from'] ?? getenv('SMTP_FROM') ?: 'scolarite@univ.ma';
+            $fromEmail = $fromConfig['email'] ?? $config['smtp_from'] ?? getenv('SMTP_FROM') ?: 'scolarite@univ.ma';
             $fromName = $effectiveService . ' — ENSA Tétouan';
             $mail->setFrom($fromEmail, $fromName);
             $mail->addAddress($to);

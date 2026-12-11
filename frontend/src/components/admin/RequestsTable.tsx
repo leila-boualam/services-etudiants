@@ -31,9 +31,9 @@ interface Criterion {
 }
 
 const statusColors = {
-  pending: "bg-warning/10 text-warning border-warning/20",
-  accepted: "bg-success/10 text-success border-success/20",
-  rejected: "bg-destructive/10 text-destructive border-destructive/20",
+  pending: "bg-[#fff4d6] text-[#9a6500] border-[#f2d27a]",
+  accepted: "bg-[#e8f8ef] text-[#138a5b] border-[#b9e7ce]",
+  rejected: "bg-[#fde8ea] text-[#d22c3c] border-[#f2b9bf]",
 };
 
 const isStage = (request: DocumentRequest) => request.documentType === "convention_stage";
@@ -173,36 +173,36 @@ export function RequestsTable({ requests, showActions = true, enablePagination =
 
   return (
     <>
-      {currentAdmin?.role === "ADMIN" && <div className="mb-4 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800"><ShieldAlert className="h-5 w-5 shrink-0" /><span><strong>Supervision uniquement :</strong> lecture seule. Les décisions sont réservées au service compétent.</span></div>}
+      {currentAdmin?.role === "ADMIN" && <div className="mb-4 flex items-center gap-2 rounded-lg border border-[#c9d8f5] bg-[#f4f7ff] px-4 py-3 text-sm text-[#1554e9]"><ShieldAlert className="h-5 w-5 shrink-0" /><span><strong>Supervision uniquement :</strong> lecture seule. Les décisions sont réservées au service compétent.</span></div>}
       <div className="grid gap-4 xl:grid-cols-[minmax(280px,34%)_1fr]">
-        <div className="rounded-lg border border-border bg-card p-3">
-          <div className="mb-3 flex items-center justify-between"><div><p className="font-semibold">Demandes</p><p className="text-xs text-muted-foreground">{requests.length} résultat(s)</p></div><Badge variant="outline">Liste</Badge></div>
+        <div className="rounded-lg border border-[#dbe5f3] bg-white p-3">
+          <div className="mb-3 flex items-center justify-between"><div><p className="font-sans font-semibold text-[#0d0f17]">Demandes</p><p className="text-xs text-[#64748b]">{requests.length} résultat(s)</p></div><Badge variant="outline" className="border-[#c9d8f5] bg-[#f4f7ff] text-[#1554e9]">Liste</Badge></div>
           {historyMode && <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Chronologie</div>}
           <div className="space-y-2">
-            {displayRequests.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Aucune demande trouvée</p> : displayRequests.map((request) => <button key={request.id} type="button" onClick={() => selectRequest(request)} className={`w-full rounded-lg border p-3 text-left transition hover:border-primary/60 ${activeRequest?.id === request.id ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border"}`}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-semibold">{request.student.firstName} {request.student.lastName}</p><p className="font-mono text-xs text-muted-foreground">{request.referenceNumber}</p></div><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></div><div className="mt-2 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{documentTypeLabels[request.documentType]}</span><Badge variant="outline" className={`text-[10px] ${statusColors[request.status]}`}>{statusLabels[request.status]}</Badge></div>{historyMode && <p className="mt-2 truncate border-t border-border pt-2 text-xs text-muted-foreground"><span className="font-semibold text-foreground">Chronologie :</span> {historySummaries[request.id] || "Chargement..."}</p>}</button>)}
+            {displayRequests.length === 0 ? <p className="py-10 text-center text-sm text-[#64748b]">Aucune demande trouvée</p> : displayRequests.map((request) => <button key={request.id} type="button" onClick={() => selectRequest(request)} className={`w-full rounded-lg border p-3 text-left transition hover:border-[#1554e9]/60 ${activeRequest?.id === request.id ? "border-[#1554e9] bg-[#eff5ff] ring-1 ring-[#1554e9]/20" : "border-[#dbe5f3] bg-white"}`}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#0d0f17]">{request.student.firstName} {request.student.lastName}</p><p className="font-mono text-xs text-[#64748b]">{request.referenceNumber}</p></div><ChevronRight className="h-4 w-4 shrink-0 text-[#64748b]" /></div><div className="mt-2 flex items-center justify-between gap-2"><span className="truncate text-xs text-[#64748b]">{documentTypeLabels[request.documentType]}</span><Badge variant="outline" className={`text-[10px] ${statusColors[request.status]}`}>{statusLabels[request.status]}</Badge></div>{historyMode && <p className="mt-2 truncate border-t border-[#dbe5f3] pt-2 text-xs text-[#64748b]"><span className="font-semibold text-[#0d0f17]">Chronologie :</span> {historySummaries[request.id] || "Chargement..."}</p>}</button>)}
           </div>
           {enablePagination && <TablePagination currentPage={pagination.currentPage} totalPages={pagination.totalPages} onPageChange={pagination.goToPage} onPrevious={pagination.previousPage} onNext={pagination.nextPage} canGoPrevious={pagination.canGoPrevious} canGoNext={pagination.canGoNext} startIndex={pagination.startIndex} endIndex={pagination.endIndex} totalItems={pagination.totalItems} />}
         </div>
 
-        <div className="rounded-lg border border-border bg-card p-4">
-          {!activeRequest ? <div className="flex min-h-[420px] items-center justify-center text-sm text-muted-foreground">Sélectionnez une demande.</div> : <div className="space-y-5">
-            <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-xs uppercase tracking-wide text-muted-foreground">Panneau de traitement</p><h2 className="font-display text-xl font-bold">{activeRequest.student.firstName} {activeRequest.student.lastName}</h2><p className="text-sm text-muted-foreground">{documentTypeLabels[activeRequest.documentType]} · {activeRequest.referenceNumber}</p></div><Badge variant="outline" className={statusColors[activeRequest.status]}>{statusLabels[activeRequest.status]}</Badge></div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{detailFields.map(([label, value]) => <div key={label} className="min-w-0 rounded-md bg-muted/30 p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-sm font-medium [overflow-wrap:anywhere]">{value}</p></div>)}</div>
-            <section className="rounded-lg border border-border p-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="font-semibold">Checklist de conformité</h3><p className="text-xs text-muted-foreground">Contrôles automatiques et validation de l'agent</p></div><FileCheck2 className="h-5 w-5 text-primary" /></div><div className="space-y-2">{criteria.map((item) => <label key={item.id} className="flex items-center gap-3 rounded-md border border-border p-2.5 text-sm"><Checkbox checked={item.checked} disabled={item.source === "Auto" || isReadOnly || !processable} onCheckedChange={(checked) => setCriteria((items) => items.map((current) => current.id === item.id && current.source === "Agent" ? { ...current, checked: checked === true } : current))} /><span className="flex-1">{item.label}</span><Badge variant={item.source === "Auto" ? "secondary" : "outline"}>{item.source}</Badge></label>)}</div>{activeRequest.status === "pending" && hasMissingCriteria && !isReadOnly && <p className="mt-3 text-xs text-warning">Complétez tous les critères avant de valider.</p>}</section>
-            {activeRequest.rejectionReason && <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm"><p className="font-semibold text-destructive">Motif associé</p><p className="mt-1 whitespace-pre-line">{activeRequest.rejectionReason}</p></div>}
-            {!isReadOnly && processable && <div className="flex flex-wrap gap-2">{activeRequest.status === "pending" && <><Button variant="success" disabled={hasMissingCriteria} onClick={() => openDecision("accept")}><CheckCircle /> Valider</Button><Button variant="destructive" onClick={() => openDecision("reject")}><XCircle /> Refuser</Button></>}{(activeRequest.status === "accepted" || activeRequest.status === "rejected") && <Button variant="outline" onClick={() => openDecision("reopen")}><RotateCcw /> Réouvrir (motivé)</Button>}</div>}
-            <div className="flex flex-wrap gap-2 border-t border-border pt-4">{(activeRequest.status === "pending" || activeRequest.status === "accepted") && <><Button variant="outline" onClick={() => handleDownload(activeRequest, true)}><Eye /> Aperçu PDF</Button><Button variant="ghost" onClick={() => handleDownload(activeRequest)}><Download /> Télécharger</Button></>}{activeRequest.status === "accepted" && <Button variant="ghost" disabled={sendingEmail === activeRequest.id} onClick={() => handleSendEmail(activeRequest)}><Mail /> {sendingEmail === activeRequest.id ? "Envoi..." : "Relancer l'e-mail"}</Button>}</div>
+        <div className="rounded-lg border border-[#dbe5f3] bg-white p-4">
+          {!activeRequest ? <div className="flex min-h-[420px] items-center justify-center text-sm text-[#64748b]">Sélectionnez une demande.</div> : <div className="space-y-5">
+            <div className="flex flex-col gap-3 border-b border-[#dbe5f3] pb-4 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-xs uppercase tracking-wide text-[#64748b]">Panneau de traitement</p><h2 className="font-sans text-xl font-bold text-[#0d0f17]">{activeRequest.student.firstName} {activeRequest.student.lastName}</h2><p className="text-sm text-[#64748b]">{documentTypeLabels[activeRequest.documentType]} · {activeRequest.referenceNumber}</p></div><Badge variant="outline" className={statusColors[activeRequest.status]}>{statusLabels[activeRequest.status]}</Badge></div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{detailFields.map(([label, value]) => <div key={label} className="min-w-0 rounded-md bg-[#f4f7ff] p-3"><p className="text-xs text-[#64748b]">{label}</p><p className="mt-1 break-words text-sm font-medium text-[#0d0f17] [overflow-wrap:anywhere]">{value}</p></div>)}</div>
+            <section className="rounded-lg border border-[#dbe5f3] bg-[#f7f9ff] p-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="font-sans font-semibold text-[#0d0f17]">Checklist de conformité</h3><p className="text-xs text-[#64748b]">Contrôles automatiques et validation de l'agent</p></div><FileCheck2 className="h-5 w-5 text-[#1554e9]" /></div><div className="space-y-2">{criteria.map((item) => <label key={item.id} className="flex items-center gap-3 rounded-md border border-[#dbe5f3] bg-white p-2.5 text-sm text-[#0d0f17]"><Checkbox checked={item.checked} disabled={item.source === "Auto" || isReadOnly || !processable} onCheckedChange={(checked) => setCriteria((items) => items.map((current) => current.id === item.id && current.source === "Agent" ? { ...current, checked: checked === true } : current))} /><span className="flex-1">{item.label}</span><Badge variant={item.source === "Auto" ? "secondary" : "outline"}>{item.source}</Badge></label>)}</div>{activeRequest.status === "pending" && hasMissingCriteria && !isReadOnly && <p className="mt-3 text-xs text-[#9a6500]">Complétez tous les critères avant de valider.</p>}</section>
+            {activeRequest.rejectionReason && <div className="rounded-lg border border-[#f2b9bf] bg-[#fde8ea] p-3 text-sm text-[#d22c3c]"><p className="font-semibold">Motif associé</p><p className="mt-1 whitespace-pre-line">{activeRequest.rejectionReason}</p></div>}
+            {!isReadOnly && processable && <div className="flex flex-wrap gap-2">{activeRequest.status === "pending" && <><Button variant="success" className="bg-[#dff4e8] text-[#138a5b] shadow-none hover:bg-[#ccebd9]" disabled={hasMissingCriteria} onClick={() => openDecision("accept")}><CheckCircle /> Valider</Button><Button variant="outline" className="border-[#d22c3c] bg-white text-[#d22c3c] shadow-none hover:bg-[#fde8ea]" onClick={() => openDecision("reject")}><XCircle /> Refuser</Button></>}{(activeRequest.status === "accepted" || activeRequest.status === "rejected") && <Button variant="outline" className="border-[#1554e9] text-[#1554e9] shadow-none hover:bg-[#eff5ff]" onClick={() => openDecision("reopen")}><RotateCcw /> Réouvrir (motivé)</Button>}</div>}
+            <div className="flex flex-wrap gap-2 border-t border-[#dbe5f3] pt-4">{(activeRequest.status === "pending" || activeRequest.status === "accepted") && <><Button variant="outline" className="border-[#1554e9] bg-white text-[#1554e9] shadow-none hover:bg-[#eff5ff]" onClick={() => handleDownload(activeRequest, true)}><Eye /> Aperçu PDF</Button><Button variant="ghost" className="border border-[#1554e9] bg-[#1554e9] text-white shadow-none hover:bg-[#0f47cf]" onClick={() => handleDownload(activeRequest)}><Download /> Télécharger</Button></>}{activeRequest.status === "accepted" && <Button variant="ghost" className="text-[#1554e9] hover:bg-[#eff5ff]" disabled={sendingEmail === activeRequest.id} onClick={() => handleSendEmail(activeRequest)}><Mail /> {sendingEmail === activeRequest.id ? "Envoi..." : "Relancer l'e-mail"}</Button>}</div>
             <section>
               <div className="mb-3 flex items-center gap-2">
-                <History className="h-4 w-4 text-primary" />
-                <h3 className="font-semibold">Chronologie de la demande</h3>
+                <History className="h-4 w-4 text-[#1554e9]" />
+                <h3 className="font-sans font-semibold text-[#0d0f17]">Chronologie de la demande</h3>
               </div>
               {isLoadingHistory ? (
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               ) : historyItems.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Aucun événement consigné.</p>
               ) : (
-                <div className="space-y-3 border-l-2 border-border pl-4">
+                <div className="space-y-3 border-l-2 border-[#dbe5f3] pl-4">
                   {historyItems.map((item) => {
                     const deliveryFailed = item.action === "ENVOI" && /échec|echec/i.test(item.comment || "");
 
@@ -211,14 +211,14 @@ export function RequestsTable({ requests, showActions = true, enablePagination =
                         key={item.id}
                         className={`relative rounded-lg border p-3 ${
                           deliveryFailed
-                            ? "border-destructive/30 bg-destructive/5"
-                            : "border-border bg-muted/20"
+                            ? "border-[#f2b9bf] bg-[#fde8ea]"
+                            : "border-[#dbe5f3] bg-[#f7f9ff]"
                         }`}
                       >
                         <span
                           aria-hidden="true"
                           className={`absolute -left-[25px] top-4 h-3 w-3 rounded-full border-2 border-background ${
-                            deliveryFailed ? "bg-destructive" : "bg-primary"
+                            deliveryFailed ? "bg-[#d22c3c]" : "bg-[#1554e9]"
                           }`}
                         />
                         <div className="flex flex-wrap items-center justify-between gap-2">

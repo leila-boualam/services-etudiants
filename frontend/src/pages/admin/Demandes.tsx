@@ -4,10 +4,9 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import { RequestsTable } from "@/components/admin/RequestsTable";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { DocumentType, documentTypeLabels } from "@/types";
-import { Search, FileText, GraduationCap, Award, BookOpen, Briefcase, Building2, ShieldCheck } from "lucide-react";
+import { FileText, GraduationCap, Award, BookOpen, Briefcase, Building2, ShieldCheck } from "lucide-react";
 
 const allDocumentTypes: Exclude<DocumentType, "reclamation">[] = [
   "attestation_scolarite",
@@ -25,8 +24,12 @@ const typeIcons: Record<Exclude<DocumentType, "reclamation">, React.ElementType>
 
 export default function AdminDemandes() {
   const { requests, currentAdmin, adminServiceFilter, setAdminServiceFilter } = useApp();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | Exclude<DocumentType, "reclamation">>("all");
+  const isStageAgent =
+    currentAdmin?.role === "AGENT" &&
+    currentAdmin.serviceCode === "CONVENTION_STAGE";
+  const [activeTab, setActiveTab] = useState<
+    "all" | Exclude<DocumentType, "reclamation">
+  >(isStageAgent ? "convention_stage" : "all");
 
   // Définition des types de documents selon le périmètre strict de l'acteur (Rapport de Conception)
   const availableDocumentTypes = useMemo(() => {
@@ -69,54 +72,38 @@ export default function AdminDemandes() {
     .filter((r) => r.documentType !== "reclamation")
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
-  const filteredRequests = pendingDocumentRequests.filter((request) => {
-    const matchesSearch =
-      request.student.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      request.student.lastName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      request.student.apogee.includes(searchTerm) ||
-      request.referenceNumber.toLowerCase().includes(searchTerm.toLowerCase());
-
-    const matchesType = activeTab === "all" || request.documentType === activeTab;
-
-    return matchesSearch && matchesType;
-  });
+  const filteredRequests = pendingDocumentRequests.filter(
+    (request) => activeTab === "all" || request.documentType === activeTab,
+  );
 
   return (
     <AdminLayout>
       <div className="space-y-6">
-        {/* Header contextualisé par acteur */}
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-          <div className="min-w-0 flex-1">
-            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 className="min-w-0 break-words font-display text-3xl font-bold leading-tight text-foreground">
+        <section className="relative overflow-hidden rounded-3xl border border-[#dbe5f3] bg-white px-6 py-7 text-[#0d0f17] shadow-sm sm:px-8 sm:py-8">
+          <div className="pointer-events-none absolute inset-0 opacity-[0.10] [background-image:radial-gradient(#1554e9_1px,transparent_1px)] [background-size:24px_24px]" />
+          <div className="relative">
+            <div className="max-w-3xl">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#c9d8f5] bg-[#f4f7ff] px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#1554e9]">
+                <ShieldCheck className="h-4 w-4" />
+                {roleContext.badge}
+              </div>
+              <h1 className="font-sans text-3xl font-bold tracking-tight text-[#0d0f17] sm:text-4xl">
                 {roleContext.title}
               </h1>
-              <Badge variant="secondary" className="shrink-0 text-xs">
-                {roleContext.badge}
-              </Badge>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#64748b] sm:text-base">
+                {roleContext.subtitle}
+              </p>
             </div>
-            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              {roleContext.subtitle}
-            </p>
           </div>
 
-          <div className="relative w-full shrink-0 xl:w-72">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Rechercher par nom, Apogée, réf..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </div>
+        </section>
 
         {/* Sélecteur de service pour l'administrateur (supervision) */}
         {currentAdmin?.role === "ADMIN" && (
-          <Card className="border-primary/20 bg-primary/5">
+          <Card className="border-[#dbe5f3] bg-[#f4f7ff]">
             <CardContent className="py-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                <Building2 className="h-4 w-4 text-primary" />
+              <div className="flex items-center gap-2 text-sm font-medium text-[#0d0f17]">
+                <Building2 className="h-4 w-4 text-[#1554e9]" />
                 <span>Filtrer la supervision par service :</span>
               </div>
               <div className="flex gap-2">
@@ -124,8 +111,8 @@ export default function AdminDemandes() {
                   onClick={() => setAdminServiceFilter("ALL")}
                   className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors ${
                     adminServiceFilter === "ALL"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "bg-background hover:bg-muted text-muted-foreground"
+                      ? "bg-[#1554e9] text-white shadow-sm"
+                      : "bg-white hover:bg-[#eef4ff] text-[#64748b]"
                   }`}
                 >
                   Tous les services ({requests.length})
@@ -134,8 +121,8 @@ export default function AdminDemandes() {
                   onClick={() => setAdminServiceFilter("SCOLARITE")}
                   className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors ${
                     adminServiceFilter === "SCOLARITE"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "bg-background hover:bg-muted text-muted-foreground"
+                      ? "bg-[#1554e9] text-white shadow-sm"
+                      : "bg-white hover:bg-[#eef4ff] text-[#64748b]"
                   }`}
                 >
                   🏫 Service Scolarité
@@ -144,8 +131,8 @@ export default function AdminDemandes() {
                   onClick={() => setAdminServiceFilter("CONVENTION_STAGE")}
                   className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors ${
                     adminServiceFilter === "CONVENTION_STAGE"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "bg-background hover:bg-muted text-muted-foreground"
+                      ? "bg-[#1554e9] text-white shadow-sm"
+                      : "bg-white hover:bg-[#eef4ff] text-[#64748b]"
                   }`}
                 >
                   💼 Service des Stages
@@ -158,16 +145,18 @@ export default function AdminDemandes() {
         {/* Tabs by document type (adaptés au périmètre strict de l'acteur) */}
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
           <TabsList className="flex-wrap h-auto gap-2 bg-transparent p-0">
-            <TabsTrigger
-              value="all"
-              className="rounded-lg border border-border px-4 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-            >
-              <FileText className="mr-2 h-4 w-4" />
-              <span>Toutes les demandes</span>
-              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                {pendingDocumentRequests.length}
-              </span>
-            </TabsTrigger>
+            {!isStageAgent && (
+              <TabsTrigger
+                value="all"
+                className="rounded-lg border border-[#dbe5f3] bg-white px-4 py-2 text-[#64748b] data-[state=active]:border-[#1554e9] data-[state=active]:bg-[#1554e9] data-[state=active]:text-white"
+              >
+                <FileText className="mr-2 h-4 w-4" />
+                <span>Toutes les demandes</span>
+                <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                  {pendingDocumentRequests.length}
+                </span>
+              </TabsTrigger>
+            )}
             {availableDocumentTypes.map((type) => {
               const Icon = typeIcons[type];
               const count = pendingDocumentRequests.filter((r) => r.documentType === type).length;
@@ -175,7 +164,7 @@ export default function AdminDemandes() {
                 <TabsTrigger
                   key={type}
                   value={type}
-                  className="rounded-lg border border-border px-4 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  className="rounded-lg border border-[#dbe5f3] bg-white px-4 py-2 text-[#64748b] data-[state=active]:border-[#1554e9] data-[state=active]:bg-[#1554e9] data-[state=active]:text-white"
                 >
                   <Icon className="mr-2 h-4 w-4" />
                   <span>{documentTypeLabels[type]}</span>
@@ -188,23 +177,23 @@ export default function AdminDemandes() {
           </TabsList>
 
           <TabsContent value={activeTab} className="mt-6">
-            <Card className="shadow-elegant">
+            <Card className="border-[#dbe5f3] bg-white shadow-elegant">
               <CardHeader>
                 <div className="flex flex-wrap items-center gap-3">
-                  <CardTitle className="font-display">
+                  <CardTitle className="font-sans text-[#0d0f17]">
                     {activeTab === "all" ? "Toutes les demandes" : documentTypeLabels[activeTab]}
                   </CardTitle>
-                  <Badge variant="secondary">{filteredRequests.length}</Badge>
+                  <Badge className="bg-[#eaf1ff] text-[#1554e9]">{filteredRequests.length}</Badge>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Badge variant="outline">
+                  <Badge variant="outline" className="border-[#c9d8f5] bg-[#f4f7ff] text-[#1554e9]">
                     {currentAdmin?.role === "ADMIN"
                       ? "Supervision"
                       : currentAdmin?.serviceCode === "CONVENTION_STAGE"
                       ? "Service des Stages"
                       : "Service Scolarité"}
                   </Badge>
-                  <CardDescription className="min-w-0 flex-1">
+                  <CardDescription className="min-w-0 flex-1 text-[#64748b]">
                     {currentAdmin?.role === "ADMIN"
                       ? "Vue générale en lecture seule, conformément à RG16."
                       : currentAdmin?.serviceCode === "CONVENTION_STAGE"
