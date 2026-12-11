@@ -34,6 +34,7 @@ frontend/.env.development.local
 frontend/.env.test.local
 frontend/.env.production.local
 back/email_config.php
+frontend/vite.config.ts
 
 # Vite
 frontend/.vite/

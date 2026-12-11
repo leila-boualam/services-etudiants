@@ -16,7 +16,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost/LG/backend',
+        target: 'http://localhost:8080/LG/back',
         changeOrigin: true,
         secure: false,
         // Ne pas réécrire le chemin, on veut garder /api dans l'URL
