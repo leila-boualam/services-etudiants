@@ -276,6 +276,8 @@ function handle_update_request_status(PDO $pdo, string $id): void
     }
 
     // Traitement automatique email
+    $emailSent = null;
+    $emailMessage = null;
     try {
         if (file_exists(BACKEND_DIR . '/EmailService.php')) {
             require_once BACKEND_DIR . '/EmailService.php';
@@ -290,6 +292,8 @@ function handle_update_request_status(PDO $pdo, string $id): void
                 $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel (référence $ref) a été traitée avec succès. Veuillez trouver ci-joint votre document en format PDF.\n\nCordialement,\n{$serviceLabel} — ENSA Tétouan";
                 $attachment = generate_pdf_attachment($pdo, $id);
                 $resEmail = send_email_to_student($demande['email'], $subject, $message, true, $attachment, $serviceLabel);
+                $emailSent = (bool)$resEmail['sent'];
+                $emailMessage = (string)($resEmail['message'] ?? '');
 
                 $pdo->prepare('INSERT INTO historique_demande (id_demande, id_compte, action, commentaire, date_action) VALUES (:d, :c, "ENVOI", :comm, NOW())')
                     ->execute([
@@ -301,6 +305,8 @@ function handle_update_request_status(PDO $pdo, string $id): void
                 $subject = "Information concernant votre demande - Référence $ref";
                 $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel (référence $ref) a été refusée pour le motif suivant :\n$motif\n\nPour toute réclamation, vous pouvez utiliser l'espace dédié sur la plateforme.\n\nCordialement,\n{$serviceLabel} — ENSA Tétouan";
                 $resEmail = send_email_to_student($demande['email'], $subject, $message, true, null, $serviceLabel);
+                $emailSent = (bool)$resEmail['sent'];
+                $emailMessage = (string)($resEmail['message'] ?? '');
 
                 $pdo->prepare('INSERT INTO historique_demande (id_demande, id_compte, action, commentaire, date_action) VALUES (:d, :c, "ENVOI", :comm, NOW())')
                     ->execute([
@@ -312,9 +318,15 @@ function handle_update_request_status(PDO $pdo, string $id): void
         }
     } catch (\Throwable $e) {
         error_log('Erreur envoi email automatique: ' . $e->getMessage());
+        $emailSent = false;
+        $emailMessage = 'Erreur lors de l’envoi de l’e-mail.';
     }
 
-    send_json(['ok' => true]);
+    send_json([
+        'ok' => true,
+        'emailSent' => $emailSent,
+        'emailMessage' => $emailMessage,
+    ]);
 }
 
 

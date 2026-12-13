@@ -56,22 +56,22 @@ export function AdminSidebar({
     currentAdmin?.role === "ADMIN"
       ? "Supervision des 2 services"
       : currentAdmin?.serviceCode === "CONVENTION_STAGE"
-      ? "Service des Stages"
-      : "Service Scolarité";
+        ? "Service des Stages"
+        : "Service Scolarité";
 
   const serviceScope =
     currentAdmin?.role === "ADMIN"
       ? "Scolarité + Conventions"
       : currentAdmin?.serviceCode === "CONVENTION_STAGE"
-      ? "Périmètre : Conventions"
-      : "Périmètre : Scolarité, Réussite & Relevés";
+        ? "Périmètre : Conventions"
+        : "Périmètre : Scolarité, Réussite & Relevés";
 
   return (
     <TooltipProvider delayDuration={150}>
       <aside
         className={cn(
           "fixed left-0 top-0 z-40 h-screen border-r border-[#cde0f4] bg-gradient-to-b from-[#e4effb] via-[#f4f8fe] to-white transition-all duration-300 ease-in-out dark:border-border dark:from-card dark:via-card dark:to-background",
-          isCollapsed ? "w-20" : "w-72"
+          isCollapsed ? "w-20" : "w-72",
         )}
       >
         {/* Expand / Collapse toggle button */}
@@ -81,7 +81,11 @@ export function AdminSidebar({
               <button
                 type="button"
                 onClick={onToggleCollapse}
-                aria-label={isCollapsed ? "Étendre la barre latérale" : "Réduire la barre latérale"}
+                aria-label={
+                  isCollapsed
+                    ? "Étendre la barre latérale"
+                    : "Réduire la barre latérale"
+                }
                 className="absolute -right-3.5 top-5 z-50 flex h-7 w-7 items-center justify-center rounded-full border border-[#c3d9f0] bg-white text-[#0e3c62] shadow-md transition-all hover:scale-105 hover:bg-[#edf4fc] dark:border-border dark:bg-card dark:text-foreground"
               >
                 {isCollapsed ? (
@@ -102,7 +106,7 @@ export function AdminSidebar({
           <div
             className={cn(
               "flex h-16 shrink-0 items-center bg-gradient-to-r from-[#062946] via-[#0e3c62] to-[#1e5a8d] text-white shadow-sm transition-all duration-300",
-              isCollapsed ? "justify-center px-3" : "gap-3 px-4"
+              isCollapsed ? "justify-center px-3" : "gap-3 px-4",
             )}
           >
             <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-sm">
@@ -125,7 +129,12 @@ export function AdminSidebar({
           </div>
 
           {/* Navigation */}
-          <nav className={cn("flex-1 space-y-1.5 py-4", isCollapsed ? "px-2.5" : "px-4")}>
+          <nav
+            className={cn(
+              "flex-1 space-y-1.5 py-4",
+              isCollapsed ? "px-2.5" : "px-4",
+            )}
+          >
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
@@ -138,11 +147,13 @@ export function AdminSidebar({
                     isCollapsed ? "justify-center px-2" : "gap-3 px-3.5",
                     isActive
                       ? "bg-gradient-to-r from-[#0e3c62] to-[#216196] text-white shadow-md shadow-[#0e3c62]/20"
-                      : "text-[#163a5c]/80 hover:bg-white/80 hover:text-[#0e3c62] hover:shadow-sm dark:text-muted-foreground dark:hover:bg-muted dark:hover:text-foreground"
+                      : "text-[#163a5c]/80 hover:bg-white/80 hover:text-[#0e3c62] hover:shadow-sm dark:text-muted-foreground dark:hover:bg-muted dark:hover:text-foreground",
                   )}
                 >
                   <Icon className="h-5 w-5 shrink-0" />
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  {!isCollapsed && (
+                    <span className="truncate">{item.label}</span>
+                  )}
                 </Link>
               );
 
@@ -160,7 +171,12 @@ export function AdminSidebar({
           </nav>
 
           {/* Footer */}
-          <div className={cn("border-t border-[#d3e3f4] bg-white/60 dark:border-border dark:bg-card/40", isCollapsed ? "p-2.5" : "p-4")}>
+          <div
+            className={cn(
+              "border-t border-[#d3e3f4] bg-white/60 dark:border-border dark:bg-card/40",
+              isCollapsed ? "p-2.5" : "p-4",
+            )}
+          >
             {isCollapsed ? (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -172,8 +188,12 @@ export function AdminSidebar({
                 </TooltipTrigger>
                 <TooltipContent side="right" className="max-w-xs space-y-1">
                   <p className="font-semibold">{displayName}</p>
-                  <p className="text-xs text-muted-foreground">{serviceTitle}</p>
-                  <p className="text-xs text-muted-foreground">{serviceScope}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {serviceTitle}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {serviceScope}
+                  </p>
                 </TooltipContent>
               </Tooltip>
             ) : (
@@ -187,11 +207,13 @@ export function AdminSidebar({
                       "border-0 px-2.5 py-0.5 text-[10px] font-semibold text-white",
                       currentAdmin?.role === "ADMIN"
                         ? "bg-[#0e3c62] hover:bg-[#0e3c62]"
-                        : "bg-[#2a6ca3] hover:bg-[#2a6ca3]"
+                        : "bg-[#2a6ca3] hover:bg-[#2a6ca3]",
                     )}
                   >
                     <ShieldCheck className="mr-1 h-3 w-3" />
-                    {currentAdmin?.role === "ADMIN" ? "ADMINISTRATEUR" : "AGENT"}
+                    {currentAdmin?.role === "ADMIN"
+                      ? "ADMINISTRATEUR"
+                      : "AGENT"}
                   </Badge>
                 </div>
                 <p className="truncate text-sm font-semibold text-[#0e3c62] dark:text-foreground">

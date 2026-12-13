@@ -1,24 +1,20 @@
-import path from 'path'
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react-swc'
+import path from "path";
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react-swc";
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [
-    react(),
-  ],
+  plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
+      "@": path.resolve(__dirname, "src"),
     },
   },
   server: {
     port: 5173,
     proxy: {
-      '/api': {
-        // Apache XAMPP écoute sur le port 80. Le chemin doit passer par index.php,
-        // sinon /back/api/... n'existe pas et la vérification étudiant échoue.
-        target: 'http://127.0.0.1',
+      "/api": {
+        target: "http://localhost:8080/LG/back",
         changeOrigin: true,
         secure: false,
         rewrite: (path) => `/services-etudiants/back/index.php${path}`,
@@ -31,4 +27,4 @@ export default defineConfig({
       },
     },
   },
-})
+});

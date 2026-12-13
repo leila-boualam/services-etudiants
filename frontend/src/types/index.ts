@@ -9,7 +9,11 @@ export type RequestStatus = "pending" | "accepted" | "rejected";
 
 export type StageType = "Initiation" | "Technique" | "PFA" | "PFE";
 
-export type ComplaintNature = "Retard" | "Refus contesté" | "Document non reçu" | "Document erroné";
+export type ComplaintNature =
+  | "Retard"
+  | "Refus contesté"
+  | "Document non reçu"
+  | "Document erroné";
 export type ComplaintResult = "Fondée" | "Non fondée" | "Sans objet";
 
 export interface Student {
@@ -87,7 +91,14 @@ export interface RequestHistoryItem {
   id: number;
   requestId: number | string;
   accountName?: string;
-  action: "DEPOT" | "CONTROLE" | "VALIDATION" | "REFUS" | "GENERATION" | "ENVOI" | "REOUVERTURE";
+  action:
+    | "DEPOT"
+    | "CONTROLE"
+    | "VALIDATION"
+    | "REFUS"
+    | "GENERATION"
+    | "ENVOI"
+    | "REOUVERTURE";
   comment?: string;
   date: string;
 }
@@ -102,7 +113,9 @@ export interface Complaint {
   subject: string;
   description: string;
   status: "pending" | "resolved";
-  dbStatus?: "Ouverte" | "Clôturée";
+   dbStatus?: "Ouverte" | "Escaladée" | "Clôturée";
+  escalated?: boolean;
+  ageDays?: number;
   result?: ComplaintResult;
   createdAt: Date;
   response?: string;

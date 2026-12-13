@@ -180,6 +180,8 @@ const mapComplaint = (c: any): Complaint => {
     description: c.description ? String(c.description) : '',
     status: c.status || 'pending',
     dbStatus: c.dbStatus || undefined,
+    escalated: c.escalated === true,
+    ageDays: typeof c.ageDays === "number" ? c.ageDays : undefined,
     result: c.result ? c.result : undefined,
     createdAt: toDate(c.createdAt) || new Date(),
     response: c.response ? String(c.response) : undefined,
@@ -226,7 +228,11 @@ export async function updateRequestStatus(
     throw new Error("Le motif de réouverture est obligatoire.");
   }
 
-  return fetchJson<{ ok: boolean }>(`/api/requests/${id}/status`, {
+  return fetchJson<{
+    ok: boolean;
+    emailSent: boolean | null;
+    emailMessage: string | null;
+  }>(`/api/requests/${id}/status`, {
     method: "POST",
     body: JSON.stringify({ status, adminId, rejectionReason }),
   });
@@ -437,6 +443,21 @@ export interface StudentDemand {
   status: string;
   date: string;
   label: string;
+  claim: {
+    allowed: boolean;
+    natures: string[];
+    reason: "already" | "delay" | null;
+    daysLeft: number | null;
+    message: string | null;
+  };
+  complaint: {
+    referenceNumber: string;
+    nature: string;
+    state: "Ouverte" | "Escaladée" | "Clôturée";
+    result: string | null;
+    response: string | null;
+    createdAt: string;
+  } | null;
 }
 
 export async function getStudentDemands(email: string, apogee: string, cin: string): Promise<StudentDemand[]> {

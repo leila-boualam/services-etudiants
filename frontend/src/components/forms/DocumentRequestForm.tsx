@@ -12,7 +12,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { useApp } from "@/contexts/AppContext";
 import type { DocumentType } from "@/types";
 import { documentTypeLabels } from "@/types";
@@ -22,9 +28,16 @@ import { FileText, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
 
 const baseSchema = z.object({
   email: z.string().email("Format d'email invalide"),
-  apogee: z.string().regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
+  apogee: z
+    .string()
+    .regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
   cin: z.string().min(1, "Le CIN est obligatoire"),
-  documentType: z.enum(["attestation_scolarite", "attestation_reussite", "releve_notes", "convention_stage"]),
+  documentType: z.enum([
+    "attestation_scolarite",
+    "attestation_reussite",
+    "releve_notes",
+    "convention_stage",
+  ]),
 });
 
 const extendedSchema = baseSchema.extend({
@@ -33,7 +46,11 @@ const extendedSchema = baseSchema.extend({
   companyName: z.string().optional(),
   companyAddress: z.string().optional(),
   supervisorName: z.string().optional(),
-  supervisorEmail: z.string().email("Format d'email invalide").optional().or(z.literal("")),
+  supervisorEmail: z
+    .string()
+    .email("Format d'email invalide")
+    .optional()
+    .or(z.literal("")),
   supervisorPhone: z.string().optional(),
   stageStartDate: z.string().optional(),
   stageEndDate: z.string().optional(),
@@ -97,23 +114,28 @@ export function DocumentRequestForm() {
         supervisorName: data.supervisorName,
         supervisorEmail: data.supervisorEmail,
         supervisorPhone: data.supervisorPhone,
-        stageStartDate: data.stageStartDate ? new Date(data.stageStartDate) : undefined,
-        stageEndDate: data.stageEndDate ? new Date(data.stageEndDate) : undefined,
+        stageStartDate: data.stageStartDate
+          ? new Date(data.stageStartDate)
+          : undefined,
+        stageEndDate: data.stageEndDate
+          ? new Date(data.stageEndDate)
+          : undefined,
         stageSubject: data.stageSubject,
         academicSupervisor: data.academicSupervisor,
       });
 
       setSubmitResult({
         success: true,
-        message: "Votre demande a été enregistrée avec succès. Un email de confirmation avec tous les détails vous sera envoyé.",
+        message:
+          "Votre demande a été enregistrée avec succès. Un email de confirmation avec tous les détails vous sera envoyé.",
       });
-
       toast.success("Demande envoyée avec succès!");
       reset();
     } catch (error) {
       setSubmitResult({
         success: false,
-        message: "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.",
+        message:
+          "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.",
       });
       toast.error("Erreur lors de l'envoi de la demande");
     } finally {
@@ -129,7 +151,9 @@ export function DocumentRequestForm() {
             <FileText className="h-6 w-6" />
           </div>
           <div>
-            <CardTitle className="font-display text-2xl">Demande de document</CardTitle>
+            <CardTitle className="font-display text-2xl">
+              Demande de document
+            </CardTitle>
             <CardDescription>
               Remplissez le formulaire pour demander un document scolaire
             </CardDescription>
@@ -150,7 +174,9 @@ export function DocumentRequestForm() {
                 className={errors.email ? "border-destructive" : ""}
               />
               {errors.email && (
-                <p className="text-xs text-destructive">{errors.email.message}</p>
+                <p className="text-xs text-destructive">
+                  {errors.email.message}
+                </p>
               )}
             </div>
 
@@ -163,7 +189,9 @@ export function DocumentRequestForm() {
                 className={errors.apogee ? "border-destructive" : ""}
               />
               {errors.apogee && (
-                <p className="text-xs text-destructive">{errors.apogee.message}</p>
+                <p className="text-xs text-destructive">
+                  {errors.apogee.message}
+                </p>
               )}
             </div>
           </div>
@@ -186,7 +214,12 @@ export function DocumentRequestForm() {
               <Label>Type de document *</Label>
               <Select
                 value={documentType}
-                onValueChange={(value) => setValue("documentType", value as Exclude<DocumentType, "reclamation">)}
+                onValueChange={(value) =>
+                  setValue(
+                    "documentType",
+                    value as Exclude<DocumentType, "reclamation">,
+                  )
+                }
               >
                 <SelectTrigger className="bg-background">
                   <SelectValue placeholder="Sélectionner un type" />
@@ -203,7 +236,8 @@ export function DocumentRequestForm() {
           </div>
 
           {/* Conditional fields based on document type */}
-          {(documentType === "attestation_reussite" || documentType === "releve_notes") && (
+          {(documentType === "attestation_reussite" ||
+            documentType === "releve_notes") && (
             <div className="grid gap-4 sm:grid-cols-2 animate-fade-in">
               <div className="space-y-2">
                 <Label>Année universitaire *</Label>
@@ -247,8 +281,9 @@ export function DocumentRequestForm() {
 
           {documentType === "convention_stage" && (
             <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/30 p-4">
-              <h4 className="font-medium text-foreground">Informations du stage</h4>
-
+              <h4 className="font-medium text-foreground">
+                Informations du stage
+              </h4>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label>Nom de l'entreprise *</Label>
@@ -294,17 +329,11 @@ export function DocumentRequestForm() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label>Date de début *</Label>
-                  <Input
-                    type="date"
-                    {...register("stageStartDate")}
-                  />
+                  <Input type="date" {...register("stageStartDate")} />
                 </div>
                 <div className="space-y-2">
                   <Label>Date de fin *</Label>
-                  <Input
-                    type="date"
-                    {...register("stageEndDate")}
-                  />
+                  <Input type="date" {...register("stageEndDate")} />
                 </div>
               </div>
 
@@ -319,7 +348,9 @@ export function DocumentRequestForm() {
               <div className="space-y-2">
                 <Label>Encadrant pédagogique souhaité</Label>
                 <Select
-                  onValueChange={(value) => setValue("academicSupervisor", value)}
+                  onValueChange={(value) =>
+                    setValue("academicSupervisor", value)
+                  }
                 >
                   <SelectTrigger className="bg-background">
                     <SelectValue placeholder="Sélectionner un encadrant" />
