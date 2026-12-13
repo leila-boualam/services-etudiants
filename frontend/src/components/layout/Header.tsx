@@ -42,8 +42,12 @@ export function Header() {
             Accueil étudiant
           </Link>
           <Link
-            to="/#suivi"
-            className="rounded-full px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            to="/suivi"
+            className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+              location.pathname === "/suivi"
+                ? "bg-blue-600 text-white"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
           >
             Suivi
           </Link>
@@ -86,9 +90,13 @@ export function Header() {
             Accueil étudiant
           </Link>
           <Link
-            to="/#suivi"
+            to="/suivi"
             onClick={() => setMenuOpen(false)}
-            className="rounded-lg px-4 py-3 text-sm font-medium text-foreground hover:bg-muted"
+            className={`rounded-lg px-4 py-3 text-sm font-medium hover:bg-muted ${
+              location.pathname === "/suivi"
+                ? "bg-blue-600 text-white"
+                : "text-foreground"
+            }`}
           >
             Suivi
           </Link>

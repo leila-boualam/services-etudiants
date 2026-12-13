@@ -11,6 +11,7 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 // Pages
 import Index from "./pages/Index";
 import Reclamation from "./pages/Reclamation";
+import Suivi from "./pages/Suivi";
 import AdminLogin from "./pages/admin/Login";
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminDemandes from "./pages/admin/Demandes";
@@ -33,6 +34,7 @@ const App = () => (
               {/* Public Routes */}
               <Route path="/" element={<Index />} />
               <Route path="/reclamation" element={<Reclamation />} />
+              <Route path="/suivi" element={<Suivi />} />
 
               {/* Admin Routes */}
               <Route path="/admin/login" element={<AdminLogin />} />
