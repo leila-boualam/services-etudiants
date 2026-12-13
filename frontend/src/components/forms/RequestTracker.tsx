@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Clock, CheckCircle, XCircle } from "lucide-react";
+import { Search, Clock, CheckCircle, XCircle } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 
 const RequestTracker = () => {
@@ -15,10 +16,7 @@ const RequestTracker = () => {
   } | null>(null);
 
   const handleSearch = () => {
-    if (!referenceNumber.trim()) {
-      setSearchResult(null);
-      return;
-    }
+    if (!referenceNumber.trim()) return;
 
     // Search in requests (includes reclamations)
     const request = requests.find(r => r.referenceNumber === referenceNumber.trim());
@@ -82,34 +80,40 @@ const RequestTracker = () => {
   };
 
   return (
-    <div className="space-y-5">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
+    <Card className="border-border/50 shadow-lg">
+      <CardHeader className="text-center pb-4">
+        <CardTitle className="text-xl font-semibold flex items-center justify-center gap-2">
+          <Search className="h-5 w-5 text-primary" />
+          Suivi de demande
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex gap-2">
           <Input
-            placeholder="Ex : REQ-2026-0412"
+            placeholder="Entrez votre numéro de demande (ex: REQ-XXX-XXX)"
             value={referenceNumber}
             onChange={(e) => {
               setReferenceNumber(e.target.value);
               setSearchResult(null);
             }}
             onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-            className="h-14 border-blue-400/10 bg-[#20283c] px-5 text-base text-white placeholder:text-slate-400 focus-visible:ring-blue-500"
-            aria-label="Numéro de référence"
+            className="flex-1"
           />
-          <Button onClick={handleSearch} className="h-14 rounded-full bg-[#1554e9] px-7 text-base font-bold text-white hover:bg-blue-500">
-            Rechercher
+          <Button onClick={handleSearch} className="px-6">
+            OK
           </Button>
         </div>
 
         {searchResult && (
-          <div className="mt-4 rounded-lg border border-border bg-[#20283c] p-4">
+          <div className="mt-4 p-4 rounded-lg bg-muted/50 border border-border">
             {searchResult.found ? (
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center justify-between">
                 <div className="space-y-1">
                   <p className="text-sm text-muted-foreground">
-                    Type : <span className="font-medium text-foreground capitalize">{searchResult.type}</span>
+                    Type: <span className="font-medium text-foreground capitalize">{searchResult.type}</span>
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    Numéro : <span className="font-medium text-foreground">{referenceNumber}</span>
+                    Numéro: <span className="font-medium text-foreground">{referenceNumber}</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -134,7 +138,8 @@ const RequestTracker = () => {
             )}
           </div>
         )}
-    </div>
+      </CardContent>
+    </Card>
   );
 };
 

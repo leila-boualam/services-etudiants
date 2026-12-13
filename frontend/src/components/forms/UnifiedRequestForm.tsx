@@ -13,66 +13,119 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { useApp } from "@/contexts/AppContext";
-import { DocumentType, documentTypeLabels, Student, ComplaintNature, StageType } from "@/types";
+import {
+  DocumentType,
+  documentTypeLabels,
+  Student,
+  ComplaintNature,
+  StageType,
+} from "@/types";
 import {
   academicYears as defaultAcademicYears,
-  academicSupervisors as defaultAcademicSupervisors,
   semesters as defaultSemesters,
+  academicSupervisors as defaultAcademicSupervisors,
 } from "@/data/mockData";
-import { getAcademicYears, getSemesters, getSupervisors, getStudentAcademicHistory, type StudentHistory } from "@/lib/api";
+import {
+  getAcademicYears,
+  getSemesters,
+  getSupervisors,
+  getStudentAcademicHistory,
+  type StudentHistory,
+} from "@/lib/api";
 import { toast } from "sonner";
-import { FileText, CheckCircle, Loader2, ShieldCheck, ShieldX, AlertCircle } from "lucide-react";
-
+import {
+  FileText,
+  CheckCircle,
+  Loader2,
+  ShieldCheck,
+  ShieldX,
+  AlertCircle,
+} from "lucide-react";
+import { debounce } from "@/lib/utils";
 
 const baseSchema = z.object({
   email: z.string().email("Format d'email invalide"),
-  apogee: z.string().regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
+  apogee: z
+    .string()
+    .regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
   cin: z.string().min(1, "Le CIN est obligatoire"),
-  documentType: z.enum(["attestation_scolarite", "attestation_reussite", "releve_notes", "convention_stage", "reclamation"]),
+  documentType: z.enum([
+    "attestation_scolarite",
+    "attestation_reussite",
+    "releve_notes",
+    "convention_stage",
+    "reclamation",
+  ]),
 });
 
-const extendedSchema = baseSchema.extend({
-  academicYear: z.string().optional(),
-  semester: z.string().optional(),
-  
-  // Attestation scolarite
-  targetOrganization: z.string().optional(),
-  copiesCount: z.string().optional(),
+const extendedSchema = baseSchema
+  .extend({
+    academicYear: z.string().optional(),
+    semester: z.string().optional(),
 
-  // Convention stage
-  stageType: z.enum(["Initiation", "Technique", "PFA", "PFE"]).optional(),
-  stageLocation: z.string().optional(),
-  indemnity: z.string().optional(),
-  companyName: z.string().optional(),
-  companySector: z.string().optional(),
-  companyAddress: z.string().optional(),
-  companyCityCountry: z.string().optional(),
-  supervisorName: z.string().optional(),
-  supervisorEmail: z.string().email("Format d'email invalide").optional().or(z.literal("")),
-  supervisorPhone: z.string().optional(),
-  tutorName: z.string().optional(),
-  tutorFunction: z.string().optional(),
-  stageStartDate: z.string().optional(),
-  stageEndDate: z.string().optional(),
-  stageSubject: z.string().optional(),
-  academicSupervisor: z.string().optional(),
+    // Attestation scolarite
+    targetOrganization: z.string().optional(),
+    copiesCount: z.string().optional(),
 
-  // Reclamation fields
-  nature: z.enum(["Retard", "Refus contesté", "Document non reçu", "Document erroné"]).optional(),
-  reclamationSubject: z.string().optional(),
-  reclamationMessage: z.string().optional(),
-  relatedRequestNumber: z.string().optional(),
-}).refine((data) => {
-  if (data.documentType === "reclamation") {
-    return !!data.relatedRequestNumber && data.relatedRequestNumber.trim().length > 0;
-  }
-  return true;
-}, {
-  message: "Le numéro de référence de document est obligatoire pour une réclamation",
-  path: ["relatedRequestNumber"],
-});
+    // Convention stage
+    stageType: z.enum(["Initiation", "Technique", "PFA", "PFE"]).optional(),
+    stageLocation: z.string().optional(),
+    indemnity: z.string().optional(),
+    companyName: z.string().optional(),
+    companySector: z.string().optional(),
+    companyAddress: z.string().optional(),
+    companyCityCountry: z.string().optional(),
+    supervisorName: z.string().optional(),
+    supervisorEmail: z
+      .string()
+      .email("Format d'email invalide")
+      .optional()
+      .or(z.literal("")),
+    supervisorPhone: z.string().optional(),
+    tutorName: z.string().optional(),
+    tutorFunction: z.string().optional(),
+    stageStartDate: z.string().optional(),
+    stageEndDate: z.string().optional(),
+    stageSubject: z.string().optional(),
+    academicSupervisor: z.string().optional(),
+
+    // Reclamation fields
+    nature: z
+      .enum([
+        "Retard",
+        "Refus contesté",
+        "Document non reçu",
+        "Document erroné",
+      ])
+      .optional(),
+    reclamationSubject: z.string().optional(),
+    reclamationMessage: z.string().optional(),
+    relatedRequestNumber: z.string().optional(),
+  })
+  .refine(
+    (data) => {
+      if (data.documentType === "reclamation") {
+        return (
+          !!data.relatedRequestNumber &&
+          data.relatedRequestNumber.trim().length > 0
+        );
+      }
+      return true;
+    },
+    {
+      message:
+        "Le numéro de référence de document est obligatoire pour une réclamation",
+      path: ["relatedRequestNumber"],
+    },
+  );
 
 type FormData = z.infer<typeof extendedSchema>;
 
@@ -94,9 +147,12 @@ export function UnifiedRequestForm({
     message: string;
     referenceNumber?: string;
   } | null>(null);
-  const [academicYears, setAcademicYears] = useState<string[]>(defaultAcademicYears);
+  const [academicYears, setAcademicYears] =
+    useState<string[]>(defaultAcademicYears);
   const [semesters, setSemesters] = useState<string[]>(defaultSemesters);
-  const [academicSupervisors, setAcademicSupervisors] = useState<string[]>(defaultAcademicSupervisors);
+  const [academicSupervisors, setAcademicSupervisors] = useState<string[]>(
+    defaultAcademicSupervisors,
+  );
   const [studentHistory, setStudentHistory] = useState<StudentHistory[]>([]);
   const [availableSemesters, setAvailableSemesters] = useState<string[]>([]);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -154,7 +210,9 @@ export function UnifiedRequestForm({
           setValidationError(null);
         } else {
           setVerifiedStudent(null);
-          setValidationError("Les informations saisies ne correspondent à aucun étudiant enregistré.");
+          setValidationError(
+            "Les informations saisies ne correspondent à aucun étudiant enregistré.",
+          );
         }
       } finally {
         setIsValidating(false);
@@ -199,7 +257,9 @@ export function UnifiedRequestForm({
   const watchedAcademicYear = watch("academicYear");
   useEffect(() => {
     if (watchedAcademicYear && studentHistory.length > 0) {
-      const selectedYearData = studentHistory.find(h => h.year === watchedAcademicYear);
+      const selectedYearData = studentHistory.find(
+        (h) => h.year === watchedAcademicYear,
+      );
       if (selectedYearData) {
         setAvailableSemesters(selectedYearData.semesters);
       } else {
@@ -220,7 +280,11 @@ export function UnifiedRequestForm({
         ]);
         setAcademicYears(years);
         setSemesters(sems);
-        setAcademicSupervisors(Array.isArray(sups) && typeof sups[0] === 'string' ? (sups as string[]) : defaultAcademicSupervisors);
+        setAcademicSupervisors(
+          Array.isArray(sups) && typeof sups[0] === "string"
+            ? (sups as string[])
+            : defaultAcademicSupervisors,
+        );
       } catch (error) {
         console.error("Erreur lors du chargement des données", error);
       }
@@ -252,7 +316,8 @@ export function UnifiedRequestForm({
 
         setSubmitResult({
           success: true,
-          message: "Votre réclamation a été enregistrée avec succès. Vous recevrez une notification par email dès traitement.",
+          message:
+            "Votre réclamation a été enregistrée avec succès. Vous recevrez une notification par email dès traitement.",
         });
       } else {
         await addRequest({
@@ -276,24 +341,29 @@ export function UnifiedRequestForm({
           supervisorPhone: data.supervisorPhone,
           tutorName: data.tutorName,
           tutorFunction: data.tutorFunction,
-          stageStartDate: data.stageStartDate ? new Date(data.stageStartDate) : undefined,
-          stageEndDate: data.stageEndDate ? new Date(data.stageEndDate) : undefined,
+          stageStartDate: data.stageStartDate
+            ? new Date(data.stageStartDate)
+            : undefined,
+          stageEndDate: data.stageEndDate
+            ? new Date(data.stageEndDate)
+            : undefined,
           stageSubject: data.stageSubject,
           academicSupervisor: data.academicSupervisor,
         });
 
         setSubmitResult({
           success: true,
-          message: "Votre demande a été enregistrée avec succès. Un email de confirmation vous a été envoyé.",
+          message:
+            "Votre demande a été enregistrée avec succès. Un email de confirmation vous a été envoyé.",
         });
       }
 
       toast.success("Demande enregistrée avec succès !", { duration: 5000 });
-      
+
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
       }
-      
+
       reset({
         documentType: initialDocumentType,
         stageType: "Technique",
@@ -304,7 +374,7 @@ export function UnifiedRequestForm({
       setValidationError(null);
       setStudentHistory([]);
       setAvailableSemesters([]);
-      
+
       timeoutRef.current = setTimeout(() => {
         setSubmitResult(null);
       }, 7000);
@@ -312,7 +382,8 @@ export function UnifiedRequestForm({
       console.error("Erreur lors de l'envoi de la demande", error);
       setSubmitResult({
         success: false,
-        message: "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.",
+        message:
+          "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.",
       });
       toast.error("Erreur lors de l'envoi de la demande");
     } finally {
@@ -327,7 +398,9 @@ export function UnifiedRequestForm({
   return (
     <Card
       className={`w-full animate-fade-in ${
-        compact ? "border-0 bg-transparent shadow-none" : "mx-auto max-w-2xl shadow-elegant"
+        compact
+          ? "border-0 bg-transparent shadow-none"
+          : "mx-auto max-w-2xl shadow-elegant"
       }`}
     >
       {!compact && (
@@ -337,7 +410,9 @@ export function UnifiedRequestForm({
               <FileText className="h-6 w-6" />
             </div>
             <div>
-              <CardTitle className="font-display text-2xl">Espace Étudiant</CardTitle>
+              <CardTitle className="font-display text-2xl">
+                Espace Étudiant
+              </CardTitle>
               <CardDescription>
                 Demandez un document officiel ou soumettez une réclamation
               </CardDescription>
@@ -346,7 +421,10 @@ export function UnifiedRequestForm({
         </CardHeader>
       )}
       <CardContent className={compact ? "p-0" : undefined}>
-        <form onSubmit={handleSubmit(onSubmit)} className={compact ? "space-y-4" : "space-y-6"}>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          className={compact ? "space-y-4" : "space-y-6"}
+        >
           {/* Identification Étudiant */}
           <div className="space-y-4">
             {!compact && (
@@ -366,16 +444,20 @@ export function UnifiedRequestForm({
                     Étudiant vérifié
                   </div>
                 )}
-                {!isValidating && validationError && isStudentFieldsComplete && (
-                  <div className="flex items-center gap-2 text-destructive text-sm">
-                    <ShieldX className="h-4 w-4" />
-                    Non vérifié
-                  </div>
-                )}
+                {!isValidating &&
+                  validationError &&
+                  isStudentFieldsComplete && (
+                    <div className="flex items-center gap-2 text-destructive text-sm">
+                      <ShieldX className="h-4 w-4" />
+                      Non vérifié
+                    </div>
+                  )}
               </div>
             )}
 
-            <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-2"}>
+            <div
+              className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-2"}
+            >
               <div className="space-y-2">
                 <Label htmlFor="email">Adresse email institutionnelle *</Label>
                 <Input
@@ -383,10 +465,18 @@ export function UnifiedRequestForm({
                   type="email"
                   placeholder="prenom.nom@etu.uae.ac.ma"
                   {...register("email")}
-                  className={errors.email ? "border-destructive" : verifiedStudent ? "border-success" : ""}
+                  className={
+                    errors.email
+                      ? "border-destructive"
+                      : verifiedStudent
+                        ? "border-success"
+                        : ""
+                  }
                 />
                 {errors.email && (
-                  <p className="text-xs text-destructive">{errors.email.message}</p>
+                  <p className="text-xs text-destructive">
+                    {errors.email.message}
+                  </p>
                 )}
               </div>
 
@@ -396,10 +486,18 @@ export function UnifiedRequestForm({
                   id="apogee"
                   placeholder="12345678"
                   {...register("apogee")}
-                  className={errors.apogee ? "border-destructive" : verifiedStudent ? "border-success" : ""}
+                  className={
+                    errors.apogee
+                      ? "border-destructive"
+                      : verifiedStudent
+                        ? "border-success"
+                        : ""
+                  }
                 />
                 {errors.apogee && (
-                  <p className="text-xs text-destructive">{errors.apogee.message}</p>
+                  <p className="text-xs text-destructive">
+                    {errors.apogee.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -410,7 +508,13 @@ export function UnifiedRequestForm({
                 id="cin"
                 placeholder="AB123456"
                 {...register("cin")}
-                className={errors.cin ? "border-destructive" : verifiedStudent ? "border-success" : ""}
+                className={
+                  errors.cin
+                    ? "border-destructive"
+                    : verifiedStudent
+                      ? "border-success"
+                      : ""
+                }
               />
               {errors.cin && (
                 <p className="text-xs text-destructive">{errors.cin.message}</p>
@@ -446,9 +550,15 @@ export function UnifiedRequestForm({
               <div className="flex items-start gap-3 rounded-lg p-3 bg-success/10 text-success animate-fade-in">
                 <CheckCircle className="h-5 w-5 mt-0.5 flex-shrink-0" />
                 <div className="text-sm">
-                  <p className="font-medium">Étudiant : {verifiedStudent.firstName} {verifiedStudent.lastName}</p>
+                  <p className="font-medium">
+                    Étudiant : {verifiedStudent.firstName}{" "}
+                    {verifiedStudent.lastName}
+                  </p>
                   {verifiedStudent.filiere && (
-                    <p className="text-success/80">Filière : {verifiedStudent.filiere} (Niveau {verifiedStudent.niveau || 1})</p>
+                    <p className="text-success/80">
+                      Filière : {verifiedStudent.filiere} (Niveau{" "}
+                      {verifiedStudent.niveau || 1})
+                    </p>
                   )}
                 </div>
               </div>
@@ -457,262 +567,357 @@ export function UnifiedRequestForm({
 
           {(!compact || verifiedStudent) && (
             <>
-          {/* Type de Demande */}
-          <div className="space-y-2">
-            <Label>2. Type de démarche *</Label>
-            <Select
-              value={documentType}
-              onValueChange={(value) => setValue("documentType", value as DocumentType)}
-              disabled={!verifiedStudent}
-            >
-              <SelectTrigger className={`bg-background ${!verifiedStudent ? "opacity-50 cursor-not-allowed" : ""}`}>
-                <SelectValue placeholder={verifiedStudent ? "Sélectionner le type de document" : "Veuillez d'abord vous identifier"} />
-              </SelectTrigger>
-              <SelectContent className="bg-popover z-50">
-                {Object.entries(documentTypeLabels).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Formulaire spécifique : Attestation de Scolarité */}
-          {documentType === "attestation_scolarite" && (
-            <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/20 p-4">
-              <h4 className="font-medium text-foreground">Détails de l'attestation de scolarité</h4>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Organisme destinataire</Label>
-                  <Input
-                    placeholder="Ex: Consulat, Banque, CNSS..."
-                    {...register("targetOrganization")}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Nombre d'exemplaires (1 à 10)</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    max="10"
-                    defaultValue="1"
-                    {...register("copiesCount")}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Formulaire spécifique : Réclamation */}
-          {documentType === "reclamation" && (
-            <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/30 p-4">
-              <h4 className="font-medium text-foreground">Détails de la réclamation</h4>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="relatedRequestNumber">Référence de la demande concernée *</Label>
-                  <Input
-                    id="relatedRequestNumber"
-                    placeholder="Ex: REQ-2024-001"
-                    {...register("relatedRequestNumber")}
-                    className={errors.relatedRequestNumber ? "border-destructive" : ""}
-                  />
-                  {errors.relatedRequestNumber && (
-                    <p className="text-xs text-destructive">{errors.relatedRequestNumber.message}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Nature de la réclamation *</Label>
-                  <Select
-                    defaultValue="Retard"
-                    onValueChange={(val) => setValue("nature", val as ComplaintNature)}
+              {/* Type de Demande */}
+              <div className="space-y-2">
+                <Label>2. Type de démarche *</Label>
+                <Select
+                  value={documentType}
+                  onValueChange={(value) =>
+                    setValue("documentType", value as DocumentType)
+                  }
+                  disabled={!verifiedStudent}
+                >
+                  <SelectTrigger
+                    className={`bg-background ${!verifiedStudent ? "opacity-50 cursor-not-allowed" : ""}`}
                   >
-                    <SelectTrigger className="bg-background">
-                      <SelectValue placeholder="Nature" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Retard">Retard de traitement</SelectItem>
-                      <SelectItem value="Refus contesté">Refus contesté</SelectItem>
-                      <SelectItem value="Document non reçu">Document non reçu</SelectItem>
-                      <SelectItem value="Document erroné">Document erroné</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Objet *</Label>
-                <Input
-                  placeholder="Objet court de la réclamation"
-                  {...register("reclamationSubject")}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Description détaillée *</Label>
-                <Textarea
-                  placeholder="Expliquez la situation avec précision..."
-                  rows={4}
-                  {...register("reclamationMessage")}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Formulaire spécifique : Attestation de réussite ou Relevé de notes */}
-          {(documentType === "attestation_reussite" || documentType === "releve_notes") && (
-            <div className="grid gap-4 sm:grid-cols-2 animate-fade-in rounded-lg border border-border bg-muted/20 p-4">
-              <div className="space-y-2">
-                <Label>Année universitaire *</Label>
-                <Select onValueChange={(value) => setValue("academicYear", value)}>
-                  <SelectTrigger className="bg-background">
-                    <SelectValue placeholder="Sélectionner l'année" />
+                    <SelectValue
+                      placeholder={
+                        verifiedStudent
+                          ? "Sélectionner le type de document"
+                          : "Veuillez d'abord vous identifier"
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent className="bg-popover z-50">
-                    {studentHistory.length > 0
-                      ? studentHistory.map((h) => (
-                        <SelectItem key={h.year} value={h.year}>
-                          {h.year}
+                    {Object.entries(documentTypeLabels).map(
+                      ([value, label]) => (
+                        <SelectItem key={value} value={value}>
+                          {label}
                         </SelectItem>
-                      ))
-                      : academicYears.map((year) => (
-                        <SelectItem key={year} value={year}>
-                          {year}
-                        </SelectItem>
-                      ))
-                    }
+                      ),
+                    )}
                   </SelectContent>
                 </Select>
               </div>
 
-              {documentType === "releve_notes" && (
-                <div className="space-y-2">
-                  <Label>Semestre concerné *</Label>
-                  <Select onValueChange={(value) => setValue("semester", value)}>
-                    <SelectTrigger className="bg-background">
-                      <SelectValue placeholder="Sélectionner le semestre" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-popover z-50">
-                      {availableSemesters.map((sem) => (
-                        <SelectItem key={sem} value={sem}>
-                          {sem}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              {/* Formulaire spécifique : Attestation de Scolarité */}
+              {documentType === "attestation_scolarite" && (
+                <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/20 p-4">
+                  <h4 className="font-medium text-foreground">
+                    Détails de l'attestation de scolarité
+                  </h4>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Organisme destinataire</Label>
+                      <Input
+                        placeholder="Ex: Consulat, Banque, CNSS..."
+                        {...register("targetOrganization")}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Nombre d'exemplaires (1 à 10)</Label>
+                      <Input
+                        type="number"
+                        min="1"
+                        max="10"
+                        defaultValue="1"
+                        {...register("copiesCount")}
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Formulaire spécifique : Convention de stage */}
-          {documentType === "convention_stage" && (
-            <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/30 p-4">
-              <h4 className="font-medium text-foreground">Informations de la convention de stage</h4>
+              {/* Formulaire spécifique : Réclamation */}
+              {documentType === "reclamation" && (
+                <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/30 p-4">
+                  <h4 className="font-medium text-foreground">
+                    Détails de la réclamation
+                  </h4>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Type de stage *</Label>
-                  <Select defaultValue="Technique" onValueChange={(val) => setValue("stageType", val as StageType)}>
-                    <SelectTrigger className="bg-background">
-                      <SelectValue placeholder="Type de stage" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Initiation">Stage d'Initiation</SelectItem>
-                      <SelectItem value="Technique">Stage Technique / Application</SelectItem>
-                      <SelectItem value="PFA">Projet de Fin d'Année (PFA)</SelectItem>
-                      <SelectItem value="PFE">Projet de Fin d'Études (PFE)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Sujet / Intitulé du stage *</Label>
-                  <Input placeholder="Ex: Développement d'une plateforme web" {...register("stageSubject")} />
-                </div>
-              </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="relatedRequestNumber">
+                        Référence de la demande concernée *
+                      </Label>
+                      <Input
+                        id="relatedRequestNumber"
+                        placeholder="Ex: REQ-2024-001"
+                        {...register("relatedRequestNumber")}
+                        className={
+                          errors.relatedRequestNumber
+                            ? "border-destructive"
+                            : ""
+                        }
+                      />
+                      {errors.relatedRequestNumber && (
+                        <p className="text-xs text-destructive">
+                          {errors.relatedRequestNumber.message}
+                        </p>
+                      )}
+                    </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Nom de l'entreprise d'accueil *</Label>
-                  <Input placeholder="Nom officiel" {...register("companyName")} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Secteur d'activité</Label>
-                  <Input placeholder="Ex: Informatique, Télécoms, Banque..." {...register("companySector")} />
-                </div>
-              </div>
+                    <div className="space-y-2">
+                      <Label>Nature de la réclamation *</Label>
+                      <Select
+                        defaultValue="Retard"
+                        onValueChange={(val) =>
+                          setValue("nature", val as ComplaintNature)
+                        }
+                      >
+                        <SelectTrigger className="bg-background">
+                          <SelectValue placeholder="Nature" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Retard">
+                            Retard de traitement
+                          </SelectItem>
+                          <SelectItem value="Refus contesté">
+                            Refus contesté
+                          </SelectItem>
+                          <SelectItem value="Document non reçu">
+                            Document non reçu
+                          </SelectItem>
+                          <SelectItem value="Document erroné">
+                            Document erroné
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Adresse de l'entreprise *</Label>
-                  <Input placeholder="Adresse complète" {...register("companyAddress")} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Ville / Pays *</Label>
-                  <Input placeholder="Ex: Tétouan, Maroc" {...register("companyCityCountry")} />
-                </div>
-              </div>
+                  <div className="space-y-2">
+                    <Label>Objet *</Label>
+                    <Input
+                      placeholder="Objet court de la réclamation"
+                      {...register("reclamationSubject")}
+                    />
+                  </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="space-y-2">
-                  <Label>Représentant légal *</Label>
-                  <Input placeholder="Nom du responsable" {...register("supervisorName")} />
+                  <div className="space-y-2">
+                    <Label>Description détaillée *</Label>
+                    <Textarea
+                      placeholder="Expliquez la situation avec précision..."
+                      rows={4}
+                      {...register("reclamationMessage")}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label>Email du responsable *</Label>
-                  <Input type="email" placeholder="contact@entreprise.ma" {...register("supervisorEmail")} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Téléphone du responsable *</Label>
-                  <Input placeholder="05XXXXXXXX" {...register("supervisorPhone")} />
-                </div>
-              </div>
+              )}
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Nom du tuteur professionnel *</Label>
-                  <Input placeholder="Tuteur en entreprise" {...register("tutorName")} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Fonction du tuteur</Label>
-                  <Input placeholder="Ex: Chef de projet, Lead Dev..." {...register("tutorFunction")} />
-                </div>
-              </div>
+              {/* Formulaire spécifique : Attestation de réussite ou Relevé de notes */}
+              {(documentType === "attestation_reussite" ||
+                documentType === "releve_notes") && (
+                <div className="grid gap-4 sm:grid-cols-2 animate-fade-in rounded-lg border border-border bg-muted/20 p-4">
+                  <div className="space-y-2">
+                    <Label>Année universitaire *</Label>
+                    <Select
+                      onValueChange={(value) => setValue("academicYear", value)}
+                    >
+                      <SelectTrigger className="bg-background">
+                        <SelectValue placeholder="Sélectionner l'année" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-popover z-50">
+                        {studentHistory.length > 0
+                          ? studentHistory.map((h) => (
+                              <SelectItem key={h.year} value={h.year}>
+                                {h.year}
+                              </SelectItem>
+                            ))
+                          : academicYears.map((year) => (
+                              <SelectItem key={year} value={year}>
+                                {year}
+                              </SelectItem>
+                            ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="space-y-2">
-                  <Label>Date de début *</Label>
-                  <Input type="date" {...register("stageStartDate")} />
+                  {documentType === "releve_notes" && (
+                    <div className="space-y-2">
+                      <Label>Semestre concerné *</Label>
+                      <Select
+                        onValueChange={(value) => setValue("semester", value)}
+                      >
+                        <SelectTrigger className="bg-background">
+                          <SelectValue placeholder="Sélectionner le semestre" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-popover z-50">
+                          {availableSemesters.map((sem) => (
+                            <SelectItem key={sem} value={sem}>
+                              {sem}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label>Date de fin *</Label>
-                  <Input type="date" {...register("stageEndDate")} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Indemnité mensuelle (optionnelle)</Label>
-                  <Input type="number" step="0.01" placeholder="Ex: 2500" {...register("indemnity")} />
-                </div>
-              </div>
+              )}
 
-              <div className="space-y-2">
-                <Label>Encadrant pédagogique souhaité (Professeur ENSA)</Label>
-                <Select onValueChange={(value) => setValue("academicSupervisor", value)}>
-                  <SelectTrigger className="bg-background">
-                    <SelectValue placeholder="Sélectionner un enseignant" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-popover z-50">
-                    {academicSupervisors.map((sup) => (
-                      <SelectItem key={sup} value={sup}>
-                        {sup}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          )}
+              {/* Formulaire spécifique : Convention de stage */}
+              {documentType === "convention_stage" && (
+                <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/30 p-4">
+                  <h4 className="font-medium text-foreground">
+                    Informations de la convention de stage
+                  </h4>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Type de stage *</Label>
+                      <Select
+                        defaultValue="Technique"
+                        onValueChange={(val) =>
+                          setValue("stageType", val as StageType)
+                        }
+                      >
+                        <SelectTrigger className="bg-background">
+                          <SelectValue placeholder="Type de stage" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Initiation">
+                            Stage d'Initiation
+                          </SelectItem>
+                          <SelectItem value="Technique">
+                            Stage Technique / Application
+                          </SelectItem>
+                          <SelectItem value="PFA">
+                            Projet de Fin d'Année (PFA)
+                          </SelectItem>
+                          <SelectItem value="PFE">
+                            Projet de Fin d'Études (PFE)
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Sujet / Intitulé du stage *</Label>
+                      <Input
+                        placeholder="Ex: Développement d'une plateforme web"
+                        {...register("stageSubject")}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Nom de l'entreprise d'accueil *</Label>
+                      <Input
+                        placeholder="Nom officiel"
+                        {...register("companyName")}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Secteur d'activité</Label>
+                      <Input
+                        placeholder="Ex: Informatique, Télécoms, Banque..."
+                        {...register("companySector")}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Adresse de l'entreprise *</Label>
+                      <Input
+                        placeholder="Adresse complète"
+                        {...register("companyAddress")}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Ville / Pays *</Label>
+                      <Input
+                        placeholder="Ex: Tétouan, Maroc"
+                        {...register("companyCityCountry")}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="space-y-2">
+                      <Label>Représentant légal *</Label>
+                      <Input
+                        placeholder="Nom du responsable"
+                        {...register("supervisorName")}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Email du responsable *</Label>
+                      <Input
+                        type="email"
+                        placeholder="contact@entreprise.ma"
+                        {...register("supervisorEmail")}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Téléphone du responsable *</Label>
+                      <Input
+                        placeholder="05XXXXXXXX"
+                        {...register("supervisorPhone")}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Nom du tuteur professionnel *</Label>
+                      <Input
+                        placeholder="Tuteur en entreprise"
+                        {...register("tutorName")}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Fonction du tuteur</Label>
+                      <Input
+                        placeholder="Ex: Chef de projet, Lead Dev..."
+                        {...register("tutorFunction")}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="space-y-2">
+                      <Label>Date de début *</Label>
+                      <Input type="date" {...register("stageStartDate")} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Date de fin *</Label>
+                      <Input type="date" {...register("stageEndDate")} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Indemnité mensuelle (optionnelle)</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        placeholder="Ex: 2500"
+                        {...register("indemnity")}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>
+                      Encadrant pédagogique souhaité (Professeur ENSA)
+                    </Label>
+                    <Select
+                      onValueChange={(value) =>
+                        setValue("academicSupervisor", value)
+                      }
+                    >
+                      <SelectTrigger className="bg-background">
+                        <SelectValue placeholder="Sélectionner un enseignant" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-popover z-50">
+                        {academicSupervisors.map((sup) => (
+                          <SelectItem key={sup} value={sup}>
+                            {sup}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
             </>
           )}
 
@@ -720,7 +925,9 @@ export function UnifiedRequestForm({
           {submitResult && (
             <div
               className={`flex items-start gap-3 rounded-lg p-4 animate-fade-in ${
-                submitResult.success ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
+                submitResult.success
+                  ? "bg-success/10 text-success"
+                  : "bg-destructive/10 text-destructive"
               }`}
             >
               {submitResult.success ? (

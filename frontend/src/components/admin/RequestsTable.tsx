@@ -1,0 +1,1084 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { format } from "date-fns";
+import { fr } from "date-fns/locale";
+import {
+  Briefcase,
+  Building2,
+  Calendar,
+  CheckCircle,
+  ChevronRight,
+  Download,
+  Eye,
+  FileCheck2,
+  FileText,
+  GraduationCap,
+  History,
+  Loader2,
+  Mail,
+  Printer,
+  RotateCcw,
+  ShieldAlert,
+  User,
+  XCircle,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { TablePagination } from "./TablePagination";
+import { usePagination } from "@/hooks/usePagination";
+import { DocumentRequest, RequestHistoryItem, documentTypeLabels, statusLabels } from "@/types";
+import { useApp } from "@/contexts/AppContext";
+import { downloadDocument, getRequestHistory, sendEmailToStudent } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+
+interface RequestsTableProps {
+  requests: DocumentRequest[];
+  showActions?: boolean;
+  enablePagination?: boolean;
+  itemsPerPage?: number;
+  historyMode?: boolean;
+}
+
+interface Criterion {
+  id: string;
+  label: string;
+  source: "Auto" | "Agent";
+  checked: boolean;
+}
+
+const statusColors = {
+  pending: "border-[#f2d27a] bg-[#fff4d6] text-[#9a6500]",
+  accepted: "border-[#b9e7ce] bg-[#e8f8ef] text-[#138a5b]",
+  rejected: "border-[#f2b9bf] bg-[#fde8ea] text-[#d22c3c]",
+};
+
+const isStage = (request: DocumentRequest) => request.documentType === "convention_stage";
+
+const maskCin = (cin: string) => {
+  if (!cin) return "—";
+  if (cin.length <= 3) return "***";
+  return `${cin.slice(0, 2)}${"*".repeat(Math.max(2, cin.length - 4))}${cin.slice(-2)}`;
+};
+
+const formatSafeDate = (value?: Date | string | null, pattern = "dd MMM yyyy"): string => {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return format(date, pattern, { locale: fr });
+};
+
+function criteriaFor(request: DocumentRequest): Criterion[] {
+  const criteria: Criterion[] = [
+    { id: "identity", label: "Identité et dossier étudiant vérifiés", source: "Auto", checked: true },
+    { id: "fees", label: "Frais d'inscription réglés", source: "Auto", checked: request.student.fraisPayes !== false },
+    { id: "results", label: "Résultats / situation pédagogique à jour", source: "Auto", checked: request.student.resultatsPublies !== false },
+    { id: "documents", label: "Pièces justificatives contrôlées", source: "Agent", checked: false },
+    { id: "data", label: "Informations de la demande conformes", source: "Agent", checked: false },
+  ];
+  if (isStage(request)) {
+    criteria.splice(
+      2,
+      1,
+      { id: "overlap", label: "Aucun chevauchement de stage détecté", source: "Auto", checked: request.hasOverlap !== true },
+      { id: "duration", label: "Durée du stage conforme", source: "Auto", checked: request.stageDurationValid !== false }
+    );
+    criteria.push({ id: "convention", label: "Convention et informations entreprise contrôlées", source: "Agent", checked: false });
+  } else {
+    criteria.splice(2, 0, {
+      id: "insurance",
+      label: "Assurance étudiante réglée",
+      source: "Auto",
+      checked: request.student.assurancePayee !== false,
+    });
+  }
+  return criteria;
+}
+
+function DetailItem({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-[#dbe5f3] bg-[#f4f7ff] px-3.5 py-2.5">
+      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className={cn("mt-1 break-words text-sm font-medium text-foreground [overflow-wrap:anywhere]", mono && "font-mono")}>
+        {value || "—"}
+      </p>
+    </div>
+  );
+}
+
+export function RequestsTable({
+  requests,
+  showActions = true,
+  enablePagination = false,
+  itemsPerPage = 10,
+  historyMode = false,
+}: RequestsTableProps) {
+  const { updateRequestStatus, currentAdmin } = useApp();
+  const [selectedRequest, setSelectedRequest] = useState<DocumentRequest | null>(requests[0] ?? null);
+  const [criteria, setCriteria] = useState<Criterion[]>(() => (requests[0] ? criteriaFor(requests[0]) : []));
+  const [historyItems, setHistoryItems] = useState<RequestHistoryItem[]>([]);
+  const [historySummaries, setHistorySummaries] = useState<Record<string, string>>({});
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [decision, setDecision] = useState<"accept" | "reject" | "reopen" | null>(null);
+  const [decisionReason, setDecisionReason] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewName, setPreviewName] = useState("");
+  const previewFrame = useRef<HTMLIFrameElement>(null);
+
+  const pagination = usePagination({
+    data: requests,
+    itemsPerPage: enablePagination ? itemsPerPage : requests.length || 1,
+  });
+  const displayRequests = enablePagination ? pagination.paginatedData : requests;
+  const isReadOnly = currentAdmin?.role === "ADMIN" || (!historyMode && !showActions);
+  const hasMissingCriteria = criteria.some((item) => !item.checked);
+  const checkedCount = criteria.filter((item) => item.checked).length;
+  const missingCriteria = criteria
+    .filter((item) => !item.checked)
+    .map((item) => `- ${item.label}`)
+    .join("\n");
+
+  useEffect(() => {
+    const refreshedRequest = selectedRequest && requests.find((request) => request.id === selectedRequest.id);
+    if (!refreshedRequest) setSelectedRequest(requests[0] ?? null);
+    else if (refreshedRequest !== selectedRequest) setSelectedRequest(refreshedRequest);
+  }, [requests, selectedRequest]);
+
+  useEffect(() => {
+    if (!selectedRequest) {
+      setCriteria([]);
+      setHistoryItems([]);
+      return;
+    }
+    setCriteria(criteriaFor(selectedRequest));
+    setIsLoadingHistory(true);
+    getRequestHistory(selectedRequest.id)
+      .then(setHistoryItems)
+      .catch(() => setHistoryItems([]))
+      .finally(() => setIsLoadingHistory(false));
+  }, [selectedRequest]);
+
+  useEffect(() => {
+    if (!historyMode || requests.length === 0) {
+      setHistorySummaries({});
+      return;
+    }
+    let cancelled = false;
+    Promise.all(
+      requests.map(async (request) => {
+        try {
+          const items = await getRequestHistory(request.id);
+          return [
+            request.id,
+            items.length > 0
+              ? items
+                  .map(
+                    (item) =>
+                      `${formatSafeDate(item.date, "dd/MM/yyyy HH:mm")} — ${item.comment || item.action || "Événement enregistré"}`
+                  )
+                  .join("\n")
+              : "Aucun événement",
+          ] as const;
+        } catch {
+          return [request.id, "Historique indisponible"] as const;
+        }
+      })
+    ).then((entries) => {
+      if (!cancelled) setHistorySummaries(Object.fromEntries(entries));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [historyMode, requests]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) window.URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const activeRequest = selectedRequest;
+  const processable =
+    activeRequest &&
+    currentAdmin?.role === "AGENT" &&
+    ((currentAdmin.serviceCode === "CONVENTION_STAGE" && isStage(activeRequest)) ||
+      (currentAdmin.serviceCode === "SCOLARITE" && !isStage(activeRequest)));
+
+  const selectRequest = (request: DocumentRequest) => {
+    setSelectedRequest(request);
+    setDecision(null);
+    setDecisionReason("");
+  };
+
+  const refreshHistory = async (request: DocumentRequest) => {
+    try {
+      setHistoryItems(await getRequestHistory(request.id));
+    } catch {
+      setHistoryItems([]);
+    }
+  };
+
+  const handleDownload = async (request: DocumentRequest, preview = false) => {
+    try {
+      const blob = await downloadDocument(request.id);
+      const url = window.URL.createObjectURL(blob);
+      const name = `document_${request.referenceNumber}.pdf`;
+      if (preview) {
+        if (previewUrl) window.URL.revokeObjectURL(previewUrl);
+        setPreviewUrl(url);
+        setPreviewName(name);
+      } else {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = name;
+        anchor.click();
+        window.URL.revokeObjectURL(url);
+        toast.success("Document téléchargé avec succès");
+      }
+    } catch {
+      toast.error("Erreur lors du téléchargement du document");
+    }
+  };
+
+  const handleSendEmail = async (request: DocumentRequest) => {
+    if (!currentAdmin) return;
+    setSendingEmail(request.id);
+    try {
+      const result = await sendEmailToStudent(request.id, String(currentAdmin.id));
+      result.sent
+        ? toast.success(`Email envoyé à ${request.student.email}`)
+        : toast.warning(result.message);
+    } catch {
+      toast.error("Erreur lors de l'envoi de l'email");
+    } finally {
+      setSendingEmail(null);
+    }
+  };
+
+  const openDecision = (kind: "accept" | "reject" | "reopen") => {
+    if (!activeRequest || isReadOnly || !processable) return;
+    setDecision(kind);
+    setDecisionReason(
+      kind === "reject" && hasMissingCriteria ? `Critères manquants :\n${missingCriteria}` : ""
+    );
+  };
+
+  const confirmDecision = async () => {
+    if (!activeRequest || !decision || !currentAdmin) return;
+    if ((decision === "reject" || decision === "reopen") && !decisionReason.trim()) {
+      toast.error("Un motif est obligatoire.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const status =
+        decision === "accept" ? "accepted" : decision === "reject" ? "rejected" : "pending";
+      const result = await updateRequestStatus(
+        activeRequest.id,
+        status,
+        String(currentAdmin.id),
+        decisionReason.trim() || undefined
+      );
+      await refreshHistory(activeRequest);
+      if (decision === "accept" || decision === "reject") {
+        if (result.emailSent) {
+          toast.success(
+            decision === "accept"
+              ? "Demande validée : PDF généré et e-mail envoyé."
+              : "Demande refusée : notification envoyée."
+          );
+        } else {
+          toast.warning(
+            result.emailMessage ||
+              "La décision est enregistrée, mais l’e-mail n’a pas pu être envoyé."
+          );
+        }
+      } else {
+        toast.success("Demande réouverte.");
+      }
+      setDecision(null);
+      setDecisionReason("");
+    } catch {
+      toast.error("Impossible d'enregistrer cette décision.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const studentFields = useMemo(() => {
+    if (!activeRequest) return [] as { label: string; value: string; mono?: boolean }[];
+    const items: { label: string; value: string; mono?: boolean }[] = [
+      {
+        label: "Nom complet",
+        value: `${activeRequest.student.firstName} ${activeRequest.student.lastName}`.trim() || "—",
+      },
+      { label: "Email institutionnel", value: activeRequest.student.email || "—" },
+      { label: "N° Apogée", value: activeRequest.student.apogee || "—", mono: true },
+      { label: "C.I.N.", value: maskCin(activeRequest.student.cin), mono: true },
+      {
+        label: "Filière & Niveau",
+        value: `${activeRequest.student.filiere || "ENSA"} · Niveau ${activeRequest.student.niveau || "—"}`,
+      },
+    ];
+    if (activeRequest.student.dateNaissance) {
+      items.push({
+        label: "Date de naissance",
+        value: formatSafeDate(activeRequest.student.dateNaissance),
+      });
+    }
+    return items;
+  }, [activeRequest]);
+
+  const requestSpecificFields = useMemo(() => {
+    if (!activeRequest) return [] as { label: string; value: string }[];
+    if (isStage(activeRequest)) {
+      const fields: { label: string; value: string }[] = [
+        { label: "Type de stage", value: activeRequest.stageType || "—" },
+        { label: "Sujet / Thème", value: activeRequest.stageSubject || "—" },
+        {
+          label: "Période du stage",
+          value:
+            activeRequest.stageStartDate || activeRequest.stageEndDate
+              ? `Du ${formatSafeDate(activeRequest.stageStartDate)} au ${formatSafeDate(activeRequest.stageEndDate)}`
+              : "—",
+        },
+        { label: "Entreprise d'accueil", value: activeRequest.companyName || "—" },
+        { label: "Secteur d'activité", value: activeRequest.companySector || "—" },
+        {
+          label: "Localisation",
+          value:
+            [activeRequest.companyAddress, activeRequest.companyCityCountry]
+              .filter(Boolean)
+              .join(" — ") || "—",
+        },
+        {
+          label: "Représentant légal",
+          value:
+            [activeRequest.supervisorName, activeRequest.supervisorEmail, activeRequest.supervisorPhone]
+              .filter(Boolean)
+              .join(" · ") || "—",
+        },
+        {
+          label: "Tuteur professionnel",
+          value:
+            [activeRequest.tutorName, activeRequest.tutorFunction]
+              .filter(Boolean)
+              .join(" — ") || "—",
+        },
+        { label: "Encadrant pédagogique", value: activeRequest.academicSupervisor || "Non renseigné" },
+      ];
+      if (activeRequest.indemnity !== undefined && activeRequest.indemnity !== "") {
+        fields.push({ label: "Indemnité mensuelle", value: `${activeRequest.indemnity} MAD` });
+      }
+      return fields;
+    }
+
+    if (activeRequest.documentType === "attestation_scolarite") {
+      return [
+        {
+          label: "Organisme destinataire",
+          value: activeRequest.targetOrganization || "Usage standard",
+        },
+        {
+          label: "Nombre d'exemplaires",
+          value: String(activeRequest.copiesCount ?? 1),
+        },
+        {
+          label: "Année universitaire",
+          value: activeRequest.academicYear || "Année en cours",
+        },
+      ];
+    }
+
+    if (activeRequest.documentType === "attestation_reussite") {
+      return [
+        { label: "Année universitaire", value: activeRequest.academicYear || "—" },
+      ];
+    }
+
+    return [
+      { label: "Année universitaire", value: activeRequest.academicYear || "—" },
+      { label: "Semestre concerné", value: activeRequest.semester || "—" },
+    ];
+  }, [activeRequest]);
+
+  if (historyMode) {
+    return (
+      <div className="overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-[#dbe5f3] bg-[#f4f7ff]">
+                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Réf.</th>
+                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Étudiant</th>
+                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Document</th>
+                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-[#1554e9]">État</th>
+                <th className="w-[300px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Chronologie</th>
+              </tr>
+            </thead>
+            <tbody>
+              {displayRequests.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                    Aucune demande trouvée
+                  </td>
+                </tr>
+              ) : (
+                displayRequests.map((request) => (
+                  <tr key={request.id} className="border-b border-[#dbe5f3] last:border-b-0">
+                    <td className="w-[120px] px-3 py-3 align-top font-mono text-sm font-semibold text-[#0d0f17]">
+                      {request.referenceNumber}
+                    </td>
+                    <td className="w-[150px] px-3 py-3 align-top text-sm font-medium text-[#0d0f17]">
+                      {request.student.firstName} {request.student.lastName}
+                    </td>
+                    <td className="w-[180px] px-3 py-3 align-top text-sm text-[#0d0f17]">
+                      {documentTypeLabels[request.documentType]}
+                    </td>
+                    <td className="w-[110px] px-3 py-3 align-top">
+                      <Badge
+                        variant="outline"
+                        className={cn("rounded-full px-3 py-1 text-xs font-semibold", statusColors[request.status])}
+                      >
+                        {statusLabels[request.status]}
+                      </Badge>
+                    </td>
+                    <td className="w-[300px] px-3 py-3 align-top text-xs leading-5 text-[#0d0f17]">
+                      {(historySummaries[request.id] || "Chargement...").split("\n").map((line, index) => (
+                        <div
+                          key={`${request.id}-${index}`}
+                          className="break-words [overflow-wrap:anywhere]"
+                        >
+                          {line}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        {enablePagination && pagination.totalPages > 1 && (
+          <div className="border-t border-[#dbe5f3] px-3 pb-3 pt-1">
+            <TablePagination
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              onPageChange={pagination.goToPage}
+              onPrevious={pagination.previousPage}
+              onNext={pagination.nextPage}
+              canGoPrevious={pagination.canGoPrevious}
+              canGoNext={pagination.canGoNext}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              totalItems={pagination.totalItems}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {currentAdmin?.role === "ADMIN" && (
+        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#c9d8f5] bg-[#f4f7ff] px-4 py-3 text-sm text-[#1554e9]">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-[#1554e9]" />
+          <span>
+            <strong>Supervision uniquement :</strong> lecture seule. Les décisions sont réservées au service compétent.
+          </span>
+        </div>
+      )}
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(300px,35%)_1fr]">
+        {/* Colonne gauche : Liste structurée des demandes */}
+        <div className="flex flex-col overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
+          <div className="flex items-center justify-between border-b border-[#dbe5f3] bg-[#f4f7ff] px-4 py-3">
+            <div>
+              <p className="font-sans text-sm font-semibold text-[#0d0f17]">
+                {historyMode ? "Dossiers archivés" : "Liste des demandes"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {requests.length} résultat(s)
+              </p>
+            </div>
+            <Badge variant="outline" className="rounded-full bg-white/80 text-[11px] font-semibold dark:bg-card">
+              {historyMode ? "Chronologie" : "File active"}
+            </Badge>
+          </div>
+
+          <div className="flex-1 space-y-2.5 p-3">
+            {displayRequests.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <FileText className="mb-2 h-8 w-8 text-muted-foreground/50" />
+                <p className="text-sm font-medium text-muted-foreground">Aucune demande trouvée</p>
+                <p className="mt-1 text-xs text-muted-foreground/80">
+                  Ajustez les filtres ou la recherche pour afficher d'autres dossiers.
+                </p>
+              </div>
+            ) : (
+              displayRequests.map((request) => {
+                const isSelected = activeRequest?.id === request.id;
+                return (
+                  <button
+                    key={request.id}
+                    type="button"
+                    onClick={() => selectRequest(request)}
+                    className={cn(
+                      "group relative w-full rounded-xl border p-3.5 text-left transition-all",
+                      isSelected
+                        ? "border-[#1554e9] bg-[#eff5ff] shadow-sm ring-1 ring-[#1554e9]/20"
+                        : "border-[#dbe5f3] bg-white hover:border-[#1554e9]/60 hover:bg-[#f8faff]"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-foreground">
+                          {request.student.firstName} {request.student.lastName}
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                          <span className="font-mono font-medium text-slate-600 dark:text-slate-300">
+                            {request.referenceNumber}
+                          </span>
+                          <span>•</span>
+                          <span>Apogée {request.student.apogee}</span>
+                        </div>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold", statusColors[request.status])}
+                      >
+                        {statusLabels[request.status]}
+                      </Badge>
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-border/60">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        {isStage(request) ? (
+                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#1554e9]" />
+                        ) : (
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-[#1554e9]" />
+                        )}
+                        <span className="truncate">
+                          {documentTypeLabels[request.documentType]}
+                          {isStage(request) && request.stageType ? ` (${request.stageType})` : ""}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+                        <span>{formatSafeDate(request.createdAt, "dd MMM")}</span>
+                        <ChevronRight
+                          className={cn(
+                            "h-3.5 w-3.5 transition-transform",
+                            isSelected ? "translate-x-0.5 text-[#1554e9]" : "text-[#64748b] group-hover:translate-x-0.5"
+                          )}
+                        />
+                      </div>
+                    </div>
+
+                    {historyMode && (
+                      <p className="mt-2 truncate rounded-md bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground">
+                        <span className="font-semibold text-foreground">Dernier suivi :</span>{" "}
+                        {historySummaries[request.id] || "Chargement..."}
+                      </p>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {enablePagination && pagination.totalPages > 1 && (
+            <div className="border-t border-[#dbe5f3] bg-white px-3 pb-3 pt-1">
+              <TablePagination
+                currentPage={pagination.currentPage}
+                totalPages={pagination.totalPages}
+                onPageChange={pagination.goToPage}
+                onPrevious={pagination.previousPage}
+                onNext={pagination.nextPage}
+                canGoPrevious={pagination.canGoPrevious}
+                canGoNext={pagination.canGoNext}
+                startIndex={pagination.startIndex}
+                endIndex={pagination.endIndex}
+                totalItems={pagination.totalItems}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Colonne droite : Panneau structuré de traitement */}
+        <div className="rounded-xl border border-[#dbe5f3] bg-white">
+          {!activeRequest ? (
+            <div className="flex min-h-[460px] flex-col items-center justify-center p-8 text-center">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
+                <FileText className="h-6 w-6" />
+              </div>
+              <p className="text-sm font-semibold text-foreground">Aucune demande sélectionnée</p>
+              <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                Sélectionnez un dossier dans la liste de gauche pour consulter les informations de l'étudiant, contrôler la checklist et statuer.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200/70 dark:divide-border">
+              {/* 1. En-tête du dossier */}
+              <div className="flex flex-col gap-4 bg-[#f4f7ff] p-5 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1554e9] text-sm font-bold text-white shadow-sm">
+                    {(activeRequest.student.firstName?.[0] || "E").toUpperCase()}
+                    {(activeRequest.student.lastName?.[0] || "T").toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-sans text-xl font-bold text-[#0d0f17]">
+                        {activeRequest.student.firstName} {activeRequest.student.lastName}
+                      </h2>
+                      <Badge
+                        variant="outline"
+                        className={cn("rounded-full px-3 py-0.5 text-xs font-semibold", statusColors[activeRequest.status])}
+                      >
+                        {statusLabels[activeRequest.status]}
+                      </Badge>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                        {isStage(activeRequest) ? (
+                          <Briefcase className="h-3.5 w-3.5 text-[#1554e9]" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5 text-[#1554e9]" />
+                        )}
+                        {documentTypeLabels[activeRequest.documentType]}
+                      </span>
+                      <span className="font-mono">{activeRequest.referenceNumber}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5" />
+                        Déposée le {formatSafeDate(activeRequest.createdAt, "dd MMM yyyy 'à' HH:mm")}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <Badge variant="secondary" className="w-fit shrink-0 rounded-full px-3 py-1 text-xs">
+                  <Building2 className="mr-1.5 h-3.5 w-3.5" />
+                  {activeRequest.serviceName ||
+                    (isStage(activeRequest) ? "Service des Stages" : "Service Scolarité")}
+                </Badge>
+              </div>
+
+              <div className="space-y-6 p-5">
+                {/* 2. Section Informations de l'étudiant */}
+                <section className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                      <User className="h-4 w-4" />
+                    </div>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                      Dossier étudiant
+                    </h3>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {studentFields.map((field) => (
+                      <DetailItem
+                        key={field.label}
+                        label={field.label}
+                        value={field.value}
+                        mono={field.mono}
+                      />
+                    ))}
+                  </div>
+                </section>
+
+                {/* 3. Section Détails spécifiques de la demande */}
+                <section className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                      {isStage(activeRequest) ? (
+                        <Briefcase className="h-4 w-4" />
+                      ) : (
+                        <FileText className="h-4 w-4" />
+                      )}
+                    </div>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                      {isStage(activeRequest)
+                        ? "Informations de la convention de stage"
+                        : "Détails du document demandé"}
+                    </h3>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {requestSpecificFields.map((field) => (
+                      <DetailItem
+                        key={field.label}
+                        label={field.label}
+                        value={field.value}
+                      />
+                    ))}
+                  </div>
+                </section>
+
+                {/* 4. Section Checklist de conformité */}
+                <section className="rounded-xl border border-[#dbe5f3] bg-[#f7f9ff] p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                        <FileCheck2 className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-semibold text-foreground">Checklist de conformité</h3>
+                        <p className="text-xs text-muted-foreground">
+                          Contrôles automatiques du système et vérifications de l'agent
+                        </p>
+                      </div>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "rounded-full px-3 py-1 text-xs font-semibold tabular-nums",
+                        hasMissingCriteria
+                          ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      )}
+                    >
+                      {checkedCount} / {criteria.length} validés
+                    </Badge>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {criteria.map((item) => (
+                      <label
+                        key={item.id}
+                        className={cn(
+                          "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
+                          item.checked
+                            ? "border-emerald-200/80 bg-white dark:border-emerald-500/30 dark:bg-card"
+                            : "border-[#dbe5f3] bg-white",
+                          item.source === "Agent" && !isReadOnly && processable
+                            ? "cursor-pointer hover:border-[#1554e9]/50"
+                            : "cursor-default"
+                        )}
+                      >
+                        <Checkbox
+                          checked={item.checked}
+                          disabled={item.source === "Auto" || isReadOnly || !processable}
+                          onCheckedChange={(checked) =>
+                            setCriteria((items) =>
+                              items.map((current) =>
+                                current.id === item.id && current.source === "Agent"
+                                  ? { ...current, checked: checked === true }
+                                  : current
+                              )
+                            )
+                          }
+                        />
+                        <span className="flex-1 text-xs font-medium text-foreground sm:text-sm">
+                          {item.label}
+                        </span>
+                        <Badge
+                          variant={item.source === "Auto" ? "secondary" : "outline"}
+                          className="shrink-0 text-[10px]"
+                        >
+                          {item.source}
+                        </Badge>
+                      </label>
+                    ))}
+                  </div>
+
+                  {activeRequest.status === "pending" && hasMissingCriteria && !isReadOnly && (
+                    <p className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-400">
+                      Complétez tous les critères avant de valider la demande.
+                    </p>
+                  )}
+                </section>
+
+                {/* 5. Motif associé (si refus ou réouverture) */}
+                {activeRequest.rejectionReason && (
+                  <div className="rounded-xl border border-[#f2b9bf] bg-[#fde8ea] p-4 text-sm">
+                    <p className="font-semibold text-destructive">Motif associé</p>
+                    <p className="mt-1 whitespace-pre-line text-foreground/90">
+                      {activeRequest.rejectionReason}
+                    </p>
+                  </div>
+                )}
+
+                {/* 6. Barre structurée Décision & Document PDF */}
+                <section className="flex flex-col gap-3 rounded-xl border border-[#dbe5f3] bg-[#f7f9ff] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!isReadOnly && processable ? (
+                      <>
+                        {activeRequest.status === "pending" && (
+                          <>
+                            <Button
+                              variant="success"
+                              className="gap-1.5 bg-[#dff4e8] text-[#138a5b] shadow-none hover:bg-[#ccebd9]"
+                              disabled={hasMissingCriteria}
+                              onClick={() => openDecision("accept")}
+                            >
+                              <CheckCircle className="h-4 w-4" />
+                              Valider
+                            </Button>
+                            <Button
+                              variant="outline"
+                              className="gap-1.5 border-[#d22c3c] bg-white text-[#d22c3c] shadow-none hover:bg-[#fde8ea]"
+                              onClick={() => openDecision("reject")}
+                            >
+                              <XCircle className="h-4 w-4" />
+                              Refuser
+                            </Button>
+                          </>
+                        )}
+                        {(activeRequest.status === "accepted" ||
+                          activeRequest.status === "rejected") && (
+                          <Button
+                            variant="outline"
+                            onClick={() => openDecision("reopen")}
+                            className="gap-1.5 border-[#1554e9] bg-white text-[#1554e9] shadow-none hover:bg-[#eff5ff]"
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                            Réouvrir (motivé)
+                          </Button>
+                        )}
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <ShieldAlert className="h-4 w-4" />
+                        {currentAdmin?.role === "ADMIN"
+                          ? "Consultation seule (supervision)"
+                          : "Mode consultation"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(activeRequest.status === "pending" ||
+                      activeRequest.status === "accepted") && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDownload(activeRequest, true)}
+                          className="gap-1.5 border-[#1554e9] bg-white text-[#1554e9] shadow-none hover:bg-[#eff5ff]"
+                        >
+                          <Eye className="h-4 w-4" />
+                          Aperçu PDF
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDownload(activeRequest)}
+                          className="gap-1.5 border border-[#1554e9] bg-[#1554e9] text-white shadow-none hover:bg-[#0f47cf]"
+                        >
+                          <Download className="h-4 w-4" />
+                          Télécharger
+                        </Button>
+                      </>
+                    )}
+                    {activeRequest.status === "accepted" && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={sendingEmail === activeRequest.id}
+                        onClick={() => handleSendEmail(activeRequest)}
+                        className="gap-1.5"
+                      >
+                        <Mail className="h-4 w-4" />
+                        {sendingEmail === activeRequest.id ? "Envoi..." : "Relancer l'e-mail"}
+                      </Button>
+                    )}
+                  </div>
+                </section>
+
+                {/* 7. Chronologie de la demande */}
+                <section className="space-y-3 pt-1">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                      <History className="h-4 w-4" />
+                    </div>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                      Chronologie de la demande
+                    </h3>
+                  </div>
+
+                  {isLoadingHistory ? (
+                    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Chargement de l'historique...
+                    </div>
+                  ) : historyItems.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                      Aucun événement consigné.
+                    </p>
+                  ) : (
+                    <div className="space-y-3 border-l-2 border-[#dbe5f3] pl-4">
+                      {historyItems.map((item) => {
+                        const deliveryFailed =
+                          item.action === "ENVOI" && /échec|echec/i.test(item.comment || "");
+
+                        return (
+                          <article
+                            key={item.id}
+                            className={cn(
+                              "relative rounded-xl border p-3.5",
+                              deliveryFailed
+                                ? "border-[#f2b9bf] bg-[#fde8ea]"
+                                : "border-[#dbe5f3] bg-[#f7f9ff]"
+                            )}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "absolute -left-[25px] top-4 h-3 w-3 rounded-full border-2 border-background",
+                                deliveryFailed ? "bg-[#d22c3c]" : "bg-[#1554e9]"
+                              )}
+                            />
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="outline" className="text-xs font-semibold">
+                                  {item.action}
+                                </Badge>
+                                {deliveryFailed && (
+                                  <Badge variant="destructive" className="text-xs">
+                                    Échec d’envoi
+                                  </Badge>
+                                )}
+                              </div>
+                              <time className="text-xs text-muted-foreground">
+                                {formatSafeDate(item.date, "dd MMM yyyy 'à' HH:mm")}
+                              </time>
+                            </div>
+                            <p className="mt-2 text-sm text-foreground">{item.comment || "—"}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {item.accountName || "Système"}
+                            </p>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Dialog de confirmation de décision */}
+      <Dialog open={!!decision} onOpenChange={(open) => !open && setDecision(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {decision === "accept"
+                ? "Confirmer la validation"
+                : decision === "reject"
+                ? "Confirmer le refus"
+                : "Réouvrir la demande"}
+            </DialogTitle>
+            <DialogDescription>
+              {decision === "accept"
+                ? "La génération du PDF Template_X et l'envoi N2 seront déclenchés."
+                : decision === "reject"
+                ? "Le motif sera enregistré et une notification N3 sera envoyée à l'étudiant."
+                : "La demande repassera en attente et le motif sera journalisé."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {(decision === "reject" || decision === "reopen") && (
+            <div className="space-y-2">
+              <Label htmlFor="decision-reason">Motif obligatoire</Label>
+              <Textarea
+                id="decision-reason"
+                value={decisionReason}
+                onChange={(event) => setDecisionReason(event.target.value)}
+                rows={5}
+                placeholder="Indiquez le motif..."
+              />
+            </div>
+          )}
+
+          {decision === "reject" && hasMissingCriteria && (
+            <p className="whitespace-pre-line rounded-md bg-muted p-3 text-xs text-muted-foreground">
+              Les critères suivants manquent :{"\n"}
+              {missingCriteria}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDecision(null)} disabled={isSubmitting}>
+              Annuler
+            </Button>
+            <Button
+              variant={decision === "reject" ? "destructive" : "default"}
+              onClick={confirmDecision}
+              disabled={
+                isSubmitting ||
+                ((decision === "reject" || decision === "reopen") && !decisionReason.trim())
+              }
+              className="gap-1.5"
+            >
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+              Confirmer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog d'aperçu PDF */}
+      <Dialog
+        open={!!previewUrl}
+        onOpenChange={(open) => {
+          if (!open) {
+            if (previewUrl) window.URL.revokeObjectURL(previewUrl);
+            setPreviewUrl(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>Aperçu PDF</DialogTitle>
+            <DialogDescription>{previewName}</DialogDescription>
+          </DialogHeader>
+          {previewUrl && (
+            <iframe
+              ref={previewFrame}
+              src={previewUrl}
+              title="Aperçu du document PDF"
+              className="h-[65vh] w-full rounded border"
+            />
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => previewFrame.current?.contentWindow?.print()}
+              className="gap-1.5"
+            >
+              <Printer className="h-4 w-4" />
+              Imprimer
+            </Button>
+            {previewUrl && (
+              <Button
+                onClick={() => {
+                  const anchor = document.createElement("a");
+                  anchor.href = previewUrl;
+                  anchor.download = previewName;
+                  anchor.click();
+                }}
+                className="gap-1.5"
+              >
+                <Download className="h-4 w-4" />
+                Télécharger
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
