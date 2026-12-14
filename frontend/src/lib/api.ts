@@ -8,6 +8,16 @@ import type {
   StageParameter 
 } from "@/types";
 
+export class LoginError extends Error {
+  constructor(
+    public readonly kind: "invalid" | "network" | "server",
+    message: string,
+  ) {
+    super(message);
+    this.name = "LoginError";
+  }
+}
+
 /**
  * Configuration de l'URL de base de l'API
  */
@@ -21,7 +31,7 @@ function getApiBase(): string {
     return "";
   }
 
-  return "http://localhost/projet_LG/backend";
+  return "http://127.0.0.1/services-etudiants/back/index.php";
 }
 
 const API_BASE = getApiBase();
@@ -144,6 +154,10 @@ const mapRequest = (r: any): DocumentRequest => {
 
     serviceCode: r.serviceCode || (r.documentType === 'convention_stage' ? 'CONVENTION_STAGE' : 'SCOLARITE'),
     serviceName: r.serviceName || (r.documentType === 'convention_stage' ? 'Service des Stages' : 'Service Scolarité'),
+
+    hasOverlap: r.hasOverlap === undefined || r.hasOverlap === null ? undefined : Boolean(r.hasOverlap),
+    stageDurationValid: r.stageDurationValid === undefined || r.stageDurationValid === null ? null : Boolean(r.stageDurationValid),
+    rattrapageEnCours: r.rattrapageEnCours === undefined || r.rattrapageEnCours === null ? undefined : Boolean(r.rattrapageEnCours),
   };
 };
 
@@ -166,6 +180,8 @@ const mapComplaint = (c: any): Complaint => {
     description: c.description ? String(c.description) : '',
     status: c.status || 'pending',
     dbStatus: c.dbStatus || undefined,
+    escalated: c.escalated === true,
+    ageDays: typeof c.ageDays === "number" ? c.ageDays : undefined,
     result: c.result ? c.result : undefined,
     createdAt: toDate(c.createdAt) || new Date(),
     response: c.response ? String(c.response) : undefined,
@@ -208,7 +224,15 @@ export async function updateRequestStatus(
   adminId?: string, 
   rejectionReason?: string
 ) {
-  return fetchJson<{ ok: boolean }>(`/api/requests/${id}/status`, {
+  if (status === "pending" && !rejectionReason?.trim()) {
+    throw new Error("Le motif de réouverture est obligatoire.");
+  }
+
+  return fetchJson<{
+    ok: boolean;
+    emailSent: boolean | null;
+    emailMessage: string | null;
+  }>(`/api/requests/${id}/status`, {
     method: "POST",
     body: JSON.stringify({ status, adminId, rejectionReason }),
   });
@@ -243,10 +267,37 @@ export async function getComplaints(service?: string): Promise<Complaint[]> {
 }
 
 export async function loginAdmin(identifier: string, password: string): Promise<AdminUser> {
-  return fetchJson<AdminUser>("/api/login", {
-    method: "POST",
-    body: JSON.stringify({ identifier, password }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, password }),
+    });
+  } catch {
+    throw new LoginError("network", "Serveur injoignable");
+  }
+
+  // 400 / 401 : identifiants refusés (message unique, on ne dit pas ce qui est faux)
+  if (res.status === 400 || res.status === 401) {
+    throw new LoginError("invalid", "Identifiants incorrects");
+  }
+  // Tout le reste (404, 500...) : problème serveur, détail dans la console du navigateur
+  if (!res.ok) {
+    console.error("Login : erreur serveur", res.status, await res.text().catch(() => ""));
+    throw new LoginError("server", `Erreur serveur (${res.status})`);
+  }
+
+  let user: AdminUser;
+  try {
+    user = await res.json();
+  } catch {
+    throw new LoginError("server", "Réponse invalide du serveur");
+  }
+  if (!user || (user.role !== "ADMIN" && user.role !== "AGENT")) {
+    throw new LoginError("server", "Réponse invalide du serveur");
+  }
+  return user;
 }
 
 export async function createRequest(request: {
@@ -320,6 +371,7 @@ export async function validateStudent(email: string, apogee: string, cin: string
 
 export async function sendEmailToStudent(
   requestId: string,
+  adminId?: string,
   subject?: string,
   message?: string
 ): Promise<{ ok: boolean; email: string; sent: boolean; message: string }> {
@@ -327,13 +379,13 @@ export async function sendEmailToStudent(
     `/api/requests/${requestId}/send-email`,
     {
       method: "POST",
-      body: JSON.stringify({ subject, message }),
+      body: JSON.stringify({ adminId, subject, message }),
     }
   );
 }
 
 export async function downloadDocument(requestId: string): Promise<Blob> {
-  const API_BASE_DOWNLOAD = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "" : "http://localhost/projet_LG/backend");
+  const API_BASE_DOWNLOAD = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "" : "http://127.0.0.1/services-etudiants/back/index.php");
   const res = await fetch(`${API_BASE_DOWNLOAD}/api/requests/${requestId}/download`, {
     method: "GET",
   });
@@ -391,6 +443,21 @@ export interface StudentDemand {
   status: string;
   date: string;
   label: string;
+  claim: {
+    allowed: boolean;
+    natures: string[];
+    reason: "already" | "delay" | null;
+    daysLeft: number | null;
+    message: string | null;
+  };
+  complaint: {
+    referenceNumber: string;
+    nature: string;
+    state: "Ouverte" | "Escaladée" | "Clôturée";
+    result: string | null;
+    response: string | null;
+    createdAt: string;
+  } | null;
 }
 
 export async function getStudentDemands(email: string, apogee: string, cin: string): Promise<StudentDemand[]> {

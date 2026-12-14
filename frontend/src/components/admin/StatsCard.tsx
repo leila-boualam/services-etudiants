@@ -3,9 +3,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 interface StatsCardProps {
+
   title: string;
   value: string | number;
+  //samira
   icon: ReactNode;
+  accentColor?: string; //nouveau : couleur de la barre du bas  
   description?: string;
   trend?: {
     value: number;
@@ -35,35 +38,53 @@ export function StatsCard({
   title,
   value,
   icon,
+  accentColor,
   description,
   trend,
   className,
   variant = "default",
 }: StatsCardProps) {
   return (
-    <Card className={cn("shadow-elegant transition-all duration-300 hover:shadow-lg", variantStyles[variant], className)}>
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between">
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-muted-foreground">{title}</p>
-            <p className="text-3xl font-bold text-foreground font-display">{value}</p>
-            {description && (
-              <p className="text-xs text-muted-foreground">{description}</p>
-            )}
-            {trend && (
-              <div className={cn(
-                "inline-flex items-center text-xs font-medium",
-                trend.isPositive ? "text-success" : "text-destructive"
-              )}>
-                {trend.isPositive ? "↑" : "↓"} {Math.abs(trend.value)}%
-              </div>
-            )}
+   //samira
+   <Card
+  className={cn(
+    "relative overflow-hidden shadow-elegant transition-all duration-300 hover:shadow-lg",
+    variantStyles[variant],
+    className
+  )}
+>
+  <CardContent className="p-6">
+    <div className="flex items-start justify-between">
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-muted-foreground">{title}</p>
+        <p className="text-3xl font-bold text-foreground font-display">{value}</p>
+        {description && (
+          <p className="text-xs text-muted-foreground">{description}</p>
+        )}
+        {trend && (
+          <div className={cn(
+            "inline-flex items-center text-xs font-medium",
+            trend.isPositive ? "text-success" : "text-destructive"
+          )}>
+            {trend.isPositive ? "↑" : "↓"} {Math.abs(trend.value)}%
           </div>
-          <div className={cn("flex h-12 w-12 items-center justify-center rounded-xl", iconVariantStyles[variant])}>
-            {icon}
-          </div>
+        )}
+      </div>
+      {icon && (
+        <div className={cn("flex h-12 w-12 items-center justify-center rounded-xl", iconVariantStyles[variant])}>
+          {icon}
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </div>
+  </CardContent>
+  {accentColor && (
+    <div
+      className="absolute inset-x-0 bottom-0 h-1"
+      style={{ backgroundColor: accentColor }}
+      aria-hidden="true"
+    />
+  )}
+</Card>  
+  
   );
 }
