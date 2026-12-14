@@ -108,8 +108,8 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
 function DetailItem({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="min-w-0 rounded-lg border border-[#dbe5f3] bg-[#f4f7ff] px-3.5 py-2.5">
-      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className={cn("mt-1 break-words text-sm font-medium text-foreground [overflow-wrap:anywhere]", mono && "font-mono")}>
+      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-800">{label}</p>
+      <p className={cn("mt-1 break-words text-sm font-medium text-[#0d0f17] [overflow-wrap:anywhere]", mono && "font-mono")}>
         {value || "—"}
       </p>
     </div>
@@ -431,7 +431,7 @@ export function RequestsTable({
             <tbody>
               {displayRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-800">
                     Aucune demande trouvée
                   </td>
                 </tr>
@@ -510,7 +510,7 @@ export function RequestsTable({
               <p className="font-sans text-sm font-semibold text-[#0d0f17]">
                 {historyMode ? "Dossiers archivés" : "Liste des demandes"}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-slate-800">
                 {requests.length} résultat(s)
               </p>
             </div>
@@ -523,8 +523,8 @@ export function RequestsTable({
             {displayRequests.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <FileText className="mb-2 h-8 w-8 text-muted-foreground/50" />
-                <p className="text-sm font-medium text-muted-foreground">Aucune demande trouvée</p>
-                <p className="mt-1 text-xs text-muted-foreground/80">
+                <p className="text-sm font-medium text-slate-800">Aucune demande trouvée</p>
+                <p className="mt-1 text-xs text-slate-700">
                   Ajustez les filtres ou la recherche pour afficher d'autres dossiers.
                 </p>
               </div>
@@ -545,11 +545,11 @@ export function RequestsTable({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-foreground">
+                        <p className="truncate text-sm font-semibold text-[#0d0f17]">
                           {request.student.firstName} {request.student.lastName}
                         </p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                          <span className="font-mono font-medium text-slate-600 dark:text-slate-300">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-700">
+                          <span className="font-mono font-medium text-[#0d0f17]">
                             {request.referenceNumber}
                           </span>
                           <span>•</span>
@@ -565,7 +565,7 @@ export function RequestsTable({
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-border/60">
-                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-700">
                         {isStage(request) ? (
                           <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#1554e9]" />
                         ) : (
@@ -576,7 +576,7 @@ export function RequestsTable({
                           {isStage(request) && request.stageType ? ` (${request.stageType})` : ""}
                         </span>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+                      <div className="flex shrink-0 items-center gap-1 text-[11px] text-slate-700">
                         <span>{formatSafeDate(request.createdAt, "dd MMM")}</span>
                         <ChevronRight
                           className={cn(
@@ -588,8 +588,8 @@ export function RequestsTable({
                     </div>
 
                     {historyMode && (
-                      <p className="mt-2 truncate rounded-md bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground">
-                        <span className="font-semibold text-foreground">Dernier suivi :</span>{" "}
+                      <p className="mt-2 truncate rounded-md bg-muted/40 px-2 py-1 text-[11px] text-slate-800">
+                        <span className="font-semibold text-[#0d0f17]">Dernier suivi :</span>{" "}
                         {historySummaries[request.id] || "Chargement..."}
                       </p>
                     )}
@@ -624,8 +624,8 @@ export function RequestsTable({
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
                 <FileText className="h-6 w-6" />
               </div>
-              <p className="text-sm font-semibold text-foreground">Aucune demande sélectionnée</p>
-              <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+              <p className="text-sm font-semibold text-[#0d0f17]">Aucune demande sélectionnée</p>
+              <p className="mt-1 max-w-sm text-xs text-slate-700">
                 Sélectionnez un dossier dans la liste de gauche pour consulter les informations de l'étudiant, contrôler la checklist et statuer.
               </p>
             </div>
@@ -650,8 +650,8 @@ export function RequestsTable({
                         {statusLabels[activeRequest.status]}
                       </Badge>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1 font-medium text-[#0d0f17]">
                         {isStage(activeRequest) ? (
                           <Briefcase className="h-3.5 w-3.5 text-[#1554e9]" />
                         ) : (
@@ -682,7 +682,7 @@ export function RequestsTable({
                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
                       <User className="h-4 w-4" />
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-[#0d0f17]">
                       Dossier étudiant
                     </h3>
                   </div>
@@ -708,7 +708,7 @@ export function RequestsTable({
                         <FileText className="h-4 w-4" />
                       )}
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-[#0d0f17]">
                       {isStage(activeRequest)
                         ? "Informations de la convention de stage"
                         : "Détails du document demandé"}
@@ -733,8 +733,8 @@ export function RequestsTable({
                         <FileCheck2 className="h-4 w-4" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-semibold text-foreground">Checklist de conformité</h3>
-                        <p className="text-xs text-muted-foreground">
+                        <h3 className="text-sm font-semibold text-[#0d0f17]">Checklist de conformité</h3>
+                        <p className="text-xs text-slate-700">
                           Contrôles automatiques du système et vérifications de l'agent
                         </p>
                       </div>
@@ -779,7 +779,7 @@ export function RequestsTable({
                             )
                           }
                         />
-                        <span className="flex-1 text-xs font-medium text-foreground sm:text-sm">
+                        <span className="flex-1 text-xs font-medium text-[#0d0f17] sm:text-sm">
                           {item.label}
                         </span>
                         <Badge
@@ -803,7 +803,7 @@ export function RequestsTable({
                 {activeRequest.rejectionReason && (
                   <div className="rounded-xl border border-[#f2b9bf] bg-[#fde8ea] p-4 text-sm">
                     <p className="font-semibold text-destructive">Motif associé</p>
-                    <p className="mt-1 whitespace-pre-line text-foreground/90">
+                    <p className="mt-1 whitespace-pre-line text-[#0d0f17]">
                       {activeRequest.rejectionReason}
                     </p>
                   </div>
@@ -848,7 +848,7 @@ export function RequestsTable({
                         )}
                       </>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                         <ShieldAlert className="h-4 w-4" />
                         {currentAdmin?.role === "ADMIN"
                           ? "Consultation seule (supervision)"
@@ -902,18 +902,18 @@ export function RequestsTable({
                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
                       <History className="h-4 w-4" />
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                    <h3 className="text-sm font-semibold uppercase tracking-wide text-[#0d0f17]">
                       Chronologie de la demande
                     </h3>
                   </div>
 
                   {isLoadingHistory ? (
-                    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                    <div className="flex items-center gap-2 py-4 text-sm text-slate-700">
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Chargement de l'historique...
                     </div>
                   ) : historyItems.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-slate-700">
                       Aucun événement consigné.
                     </p>
                   ) : (
@@ -950,12 +950,12 @@ export function RequestsTable({
                                   </Badge>
                                 )}
                               </div>
-                              <time className="text-xs text-muted-foreground">
+                              <time className="text-xs text-slate-700">
                                 {formatSafeDate(item.date, "dd MMM yyyy 'à' HH:mm")}
                               </time>
                             </div>
-                            <p className="mt-2 text-sm text-foreground">{item.comment || "—"}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">
+                            <p className="mt-2 text-sm text-[#0d0f17]">{item.comment || "—"}</p>
+                            <p className="mt-1 text-xs text-slate-700">
                               {item.accountName || "Système"}
                             </p>
                           </article>
