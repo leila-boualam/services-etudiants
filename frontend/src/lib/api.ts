@@ -31,7 +31,7 @@ function getApiBase(): string {
     return "";
   }
 
-  return "http://127.0.0.1/services-etudiants/back/index.php";
+  return "http://localhost/services-etudiants/back/index.php";
 }
 
 const API_BASE = getApiBase();
@@ -385,8 +385,7 @@ export async function sendEmailToStudent(
 }
 
 export async function downloadDocument(requestId: string): Promise<Blob> {
-  const API_BASE_DOWNLOAD = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "" : "http://127.0.0.1/services-etudiants/back/index.php");
-  const res = await fetch(`${API_BASE_DOWNLOAD}/api/requests/${requestId}/download`, {
+  const res = await fetch(`${API_BASE}/api/requests/${requestId}/download`, {
     method: "GET",
   });
 
