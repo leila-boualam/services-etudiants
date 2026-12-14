@@ -382,12 +382,19 @@ export function UnifiedRequestForm({
       }, 7000);
     } catch (error) {
       console.error("Erreur lors de l'envoi de la demande", error);
+      const errorMessage =
+        error instanceof TypeError
+          ? "Serveur injoignable. Vérifiez votre connexion et réessayez."
+          : error instanceof Error &&
+              error.message &&
+              !/^Erreur API \(\d+\)$/.test(error.message)
+            ? error.message
+            : "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.";
       setSubmitResult({
         success: false,
-        message:
-          "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.",
+        message: errorMessage,
       });
-      toast.error("Erreur lors de l'envoi de la demande");
+      toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);
     }
