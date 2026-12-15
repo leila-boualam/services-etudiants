@@ -113,14 +113,13 @@ export default function AdminLogin() {
   const onSubmit = (data: FormData) => submit(data.identifier, data.password);
 
   return (
-    <div className="min-h-screen bg-white px-4 py-10">
-      <div className="relative mx-auto max-w-[460px] overflow-hidden rounded-2xl border border-[#dde2ee] bg-[#f5f7fc] p-7 shadow-[0_10px_30px_rgba(15,32,75,.07)]">
-        {/* Bandeau multicolore du design */}
+    <div className="flex min-h-screen items-center justify-center bg-sky-50/70 px-4 py-10 dark:bg-[hsl(205,83%,8%)]">
+      <div className="relative mx-auto w-full max-w-[460px] overflow-hidden rounded-2xl border border-blue-200/70 bg-card p-7 shadow-xl dark:border-blue-900/70">
         <div
           className="absolute inset-x-0 top-0 h-1"
           style={{
             background:
-              "linear-gradient(90deg,#0f52d6,#42a5f5,#f5a623,#ec407a)",
+              "linear-gradient(90deg,#0b3ea8,#0f52d6,#42a5f5)",
           }}
         />
 
@@ -132,10 +131,10 @@ export default function AdminLogin() {
           />
         </div>
 
-        <h1 className="mb-2 text-[22px] font-extrabold tracking-tight text-[#1c1d26]">
+        <h1 className="mb-2 text-[22px] font-extrabold tracking-tight text-foreground">
           Connexion – Espace Admin / Services
         </h1>
-        <p className="mb-2 text-[12.5px] leading-relaxed text-[#6b6f80]">
+        <p className="mb-2 text-[12.5px] leading-relaxed text-muted-foreground">
           Réservé aux agents du Service Scolarité, du Service des Stages et à
           l'Administrateur de la plateforme.
         </p>
@@ -143,12 +142,12 @@ export default function AdminLogin() {
         <form onSubmit={handleSubmit(onSubmit)} noValidate>
           <label
             htmlFor="identifier"
-            className="mb-1 mt-3 block text-[12.5px] font-semibold text-[#6b6f80]"
+            className="mb-1 mt-3 block text-[12.5px] font-semibold text-muted-foreground"
           >
             E-mail ou identifiant *
           </label>
           <div className="relative">
-            <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6f80]" />
+            <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               id="identifier"
               type="text"
@@ -156,8 +155,8 @@ export default function AdminLogin() {
               autoFocus
               placeholder="prenom.nom@ensatetouan.ac.ma"
               aria-invalid={!!errors.identifier}
-              className={`w-full rounded-[10px] border bg-white py-2.5 pl-10 pr-3 text-[13.5px] text-[#1c1d26] outline-none transition focus:border-[#0f52d6] ${
-                errors.identifier ? "border-[#c0334d]" : "border-[#dde2ee]"
+              className={`w-full rounded-[10px] border bg-background py-2.5 pl-10 pr-3 text-[13.5px] text-foreground outline-none transition focus:border-[#0f52d6] ${
+                errors.identifier ? "border-[#c0334d]" : "border-input"
               }`}
               {...register("identifier")}
             />
@@ -170,20 +169,20 @@ export default function AdminLogin() {
 
           <label
             htmlFor="password"
-            className="mb-1 mt-3 block text-[12.5px] font-semibold text-[#6b6f80]"
+            className="mb-1 mt-3 block text-[12.5px] font-semibold text-muted-foreground"
           >
             Mot de passe *
           </label>
           <div className="relative">
-            <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6f80]" />
+            <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               placeholder="••••••••"
               aria-invalid={!!errors.password}
-              className={`w-full rounded-[10px] border bg-white py-2.5 pl-10 pr-11 text-[13.5px] text-[#1c1d26] outline-none transition focus:border-[#0f52d6] ${
-                errors.password ? "border-[#c0334d]" : "border-[#dde2ee]"
+              className={`w-full rounded-[10px] border bg-background py-2.5 pl-10 pr-11 text-[13.5px] text-foreground outline-none transition focus:border-[#0f52d6] ${
+                errors.password ? "border-[#c0334d]" : "border-input"
               }`}
               {...register("password")}
             />
@@ -195,7 +194,7 @@ export default function AdminLogin() {
                   ? "Masquer le mot de passe"
                   : "Afficher le mot de passe"
               }
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[#6b6f80] hover:text-[#1c1d26]"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:text-foreground"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" />
@@ -212,7 +211,7 @@ export default function AdminLogin() {
 
           <div aria-live="polite">
             {error && (
-              <div className="mt-3 flex items-start gap-2 rounded-[10px] bg-[#fde6ea] p-3 text-[12.5px] leading-relaxed text-[#c0334d]">
+              <div className="mt-3 flex items-start gap-2 rounded-[10px] bg-[#fde6ea] p-3 text-[12.5px] leading-relaxed text-[#c0334d] dark:bg-red-950/40 dark:text-red-300">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -237,7 +236,7 @@ export default function AdminLogin() {
             </button>
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[12.5px] font-bold text-[#6b6f80] hover:bg-white hover:text-[#1c1d26]"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[12.5px] font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Espace étudiant
             </Link>
@@ -245,8 +244,8 @@ export default function AdminLogin() {
         </form>
 
         {SHOW_DEMO && (
-          <div className="mt-5 rounded-xl border border-[#dde2ee] bg-white p-3.5">
-            <h4 className="m-0 text-[12.5px] font-bold text-[#1c1d26]">
+          <div className="mt-5 rounded-xl border border-blue-200/70 bg-background p-3.5 dark:border-blue-900/70">
+            <h4 className="m-0 text-[12.5px] font-bold text-foreground">
               Connexion rapide (démonstration)
             </h4>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -256,7 +255,7 @@ export default function AdminLogin() {
                   type="button"
                   disabled={isLoading}
                   onClick={() => submit(a.identifier, a.password)}
-                  className="rounded-full border border-[#dde2ee] bg-[#f5f7fc] px-3 py-1.5 text-xs font-bold text-[#1c1d26] transition hover:bg-[#e3ecff] disabled:opacity-60"
+                  className="rounded-full border border-blue-200/70 bg-card px-3 py-1.5 text-xs font-bold text-foreground transition hover:bg-muted disabled:opacity-60 dark:border-blue-900/70"
                 >
                   {a.label}
                 </button>

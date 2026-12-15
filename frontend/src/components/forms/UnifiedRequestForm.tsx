@@ -30,12 +30,10 @@ import {
 } from "@/types";
 import {
   academicYears as defaultAcademicYears,
-  semesters as defaultSemesters,
   academicSupervisors as defaultAcademicSupervisors,
 } from "@/data/mockData";
 import {
   getAcademicYears,
-  getSemesters,
   getSupervisors,
   getStudentAcademicHistory,
   type StudentHistory,
@@ -111,6 +109,13 @@ const extendedSchema = baseSchema
     relatedRequestNumber: z.string().optional(),
   })
   .refine(
+    (data) => data.documentType !== "releve_notes" || !!data.semester,
+    {
+      message: "Veuillez sélectionner un semestre",
+      path: ["semester"],
+    },
+  )
+  .refine(
     (data) => {
       if (data.documentType === "reclamation") {
         return (
@@ -128,6 +133,19 @@ const extendedSchema = baseSchema
   );
 
 type FormData = z.infer<typeof extendedSchema>;
+
+const semesterLimitByLevel: Record<number, number> = {
+  1: 2,
+  2: 4,
+  3: 6,
+  4: 8,
+  5: 9,
+};
+
+function getSemestersForLevel(level?: number | string): string[] {
+  const limit = semesterLimitByLevel[Number(level)] ?? 0;
+  return Array.from({ length: limit }, (_, index) => `S${index + 1}`);
+}
 
 interface UnifiedRequestFormProps {
   initialDocumentType?: DocumentType;
@@ -149,13 +167,11 @@ export function UnifiedRequestForm({
   } | null>(null);
   const [academicYears, setAcademicYears] =
     useState<string[]>(defaultAcademicYears);
-  const [semesters, setSemesters] = useState<string[]>(defaultSemesters);
   const [academicSupervisors, setAcademicSupervisors] = useState<string[]>(
     defaultAcademicSupervisors,
   );
   const [studentHistory, setStudentHistory] = useState<StudentHistory[]>([]);
-  const [availableSemesters, setAvailableSemesters] = useState<string[]>([]);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
 
   const { validateStudent, addRequest, addComplaint } = useApp();
 
@@ -188,6 +204,7 @@ export function UnifiedRequestForm({
   const apogee = watch("apogee");
   const cin = watch("cin");
   const documentType = watch("documentType") as DocumentType;
+  const availableSemesters = getSemestersForLevel(verifiedStudent?.niveau);
 
   const validateStudentIdentity = useCallback(
     async (emailVal: string, apogeeVal: string, cinVal: string) => {
@@ -222,11 +239,8 @@ export function UnifiedRequestForm({
   );
 
   useEffect(() => {
-    if (compact) {
-      setVerifiedStudent(null);
-      setValidationError(null);
-      return;
-    }
+    if (compact) return;
+
     if (email && apogee && cin) {
       const timeout = window.setTimeout(() => {
         void validateStudentIdentity(email, apogee, cin);
@@ -239,6 +253,14 @@ export function UnifiedRequestForm({
   }, [email, apogee, cin, compact, validateStudentIdentity]);
 
   useEffect(() => {
+    if (compact) {
+      setVerifiedStudent(null);
+      setValidationError(null);
+    }
+  }, [email, apogee, cin, compact]);
+
+  useEffect(() => {
+    setValue("semester", undefined);
     if (verifiedStudent) {
       getStudentAcademicHistory(String(verifiedStudent.id))
         .then((history) => {
@@ -250,36 +272,17 @@ export function UnifiedRequestForm({
         });
     } else {
       setStudentHistory([]);
-      setAvailableSemesters([]);
     }
-  }, [verifiedStudent]);
-
-  const watchedAcademicYear = watch("academicYear");
-  useEffect(() => {
-    if (watchedAcademicYear && studentHistory.length > 0) {
-      const selectedYearData = studentHistory.find(
-        (h) => h.year === watchedAcademicYear,
-      );
-      if (selectedYearData) {
-        setAvailableSemesters(selectedYearData.semesters);
-      } else {
-        setAvailableSemesters([]);
-      }
-    } else {
-      setAvailableSemesters(defaultSemesters);
-    }
-  }, [watchedAcademicYear, studentHistory]);
+  }, [verifiedStudent, setValue]);
 
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [years, sems, sups] = await Promise.all([
+        const [years, sups] = await Promise.all([
           getAcademicYears().catch(() => defaultAcademicYears),
-          getSemesters().catch(() => defaultSemesters),
           getSupervisors().catch(() => defaultAcademicSupervisors),
         ]);
         setAcademicYears(years);
-        setSemesters(sems);
         setAcademicSupervisors(
           Array.isArray(sups) && typeof sups[0] === "string"
             ? (sups as string[])
@@ -373,19 +376,25 @@ export function UnifiedRequestForm({
       setVerifiedStudent(null);
       setValidationError(null);
       setStudentHistory([]);
-      setAvailableSemesters([]);
 
       timeoutRef.current = setTimeout(() => {
         setSubmitResult(null);
       }, 7000);
     } catch (error) {
       console.error("Erreur lors de l'envoi de la demande", error);
+      const errorMessage =
+        error instanceof TypeError
+          ? "Serveur injoignable. Vérifiez votre connexion et réessayez."
+          : error instanceof Error &&
+              error.message &&
+              !/^Erreur API \(\d+\)$/.test(error.message)
+            ? error.message
+            : "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.";
       setSubmitResult({
         success: false,
-        message:
-          "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.",
+        message: errorMessage,
       });
-      toast.error("Erreur lors de l'envoi de la demande");
+      toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -737,7 +746,9 @@ export function UnifiedRequestForm({
                     <div className="space-y-2">
                       <Label>Semestre concerné *</Label>
                       <Select
-                        onValueChange={(value) => setValue("semester", value)}
+                        onValueChange={(value) =>
+                          setValue("semester", value, { shouldValidate: true })
+                        }
                       >
                         <SelectTrigger className="bg-background">
                           <SelectValue placeholder="Sélectionner le semestre" />
@@ -750,6 +761,16 @@ export function UnifiedRequestForm({
                           ))}
                         </SelectContent>
                       </Select>
+                      {errors.semester && (
+                        <p className="text-xs text-destructive">
+                          {errors.semester.message}
+                        </p>
+                      )}
+                      {availableSemesters.length === 0 && verifiedStudent && (
+                        <p className="text-xs text-destructive">
+                          Niveau étudiant non reconnu, aucun semestre disponible.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

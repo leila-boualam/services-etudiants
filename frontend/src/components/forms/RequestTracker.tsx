@@ -80,32 +80,49 @@ const RequestTracker = () => {
   };
 
   return (
-    <Card className="border-border/50 shadow-lg">
-      <CardHeader className="text-center pb-4">
-        <CardTitle className="text-xl font-semibold flex items-center justify-center gap-2">
-          <Search className="h-5 w-5 text-primary" />
-          Suivi de demande
+    <Card className="relative overflow-hidden border-blue-200/70 bg-card shadow-xl dark:border-blue-900/70">
+      <div className="h-1.5 bg-gradient-to-r from-blue-700 via-sky-500 to-blue-400" />
+      <CardHeader className="space-y-3 pb-5 pt-7 sm:px-8 sm:pt-8">
+        <CardTitle className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          <Search className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+          Suivre ma demande
         </CardTitle>
+        <p className="text-sm leading-6 text-muted-foreground sm:text-base">
+          Saisissez uniquement le numéro de référence reçu par e-mail pour consulter l’état de votre demande.
+        </p>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex gap-2">
-          <Input
-            placeholder="Entrez votre numéro de demande (ex: REQ-XXX-XXX)"
-            value={referenceNumber}
-            onChange={(e) => {
-              setReferenceNumber(e.target.value);
-              setSearchResult(null);
-            }}
-            onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-            className="flex-1"
-          />
-          <Button onClick={handleSearch} className="px-6">
-            OK
-          </Button>
+      <CardContent className="space-y-4 sm:px-8 sm:pb-8">
+        <div className="space-y-2">
+          <label htmlFor="request-reference" className="text-sm font-semibold text-foreground">
+            Numéro de référence <span className="text-blue-600 dark:text-blue-400">*</span>
+          </label>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Input
+              id="request-reference"
+              placeholder="Ex. : REQ-2026-0412"
+              value={referenceNumber}
+              onChange={(e) => {
+                setReferenceNumber(e.target.value);
+                setSearchResult(null);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+              className="h-12 flex-1 border-blue-200 focus-visible:ring-blue-600 dark:border-blue-900"
+            />
+            <Button
+              onClick={handleSearch}
+              className="h-12 bg-blue-600 px-7 text-white hover:bg-blue-700"
+            >
+              <Search className="mr-2 h-4 w-4" />
+              Rechercher
+            </Button>
+          </div>
         </div>
 
         {searchResult && (
-          <div className="mt-4 p-4 rounded-lg bg-muted/50 border border-border">
+          <div
+            role="status"
+            className="mt-4 rounded-lg border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-900 dark:bg-blue-950/40"
+          >
             {searchResult.found ? (
               <div className="flex items-center justify-between">
                 <div className="space-y-1">
