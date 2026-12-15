@@ -207,6 +207,37 @@ function handle_create_request(PDO $pdo): void
         send_error('Type de document non valide: ' . $input['documentType'], 400);
     }
 
+    $stageStartDate = null;
+    $stageEndDate = null;
+    if ($docType === 'convention_stage') {
+        $stageStartDate = $input['stageStartDate'] ?? null;
+        $stageEndDate = $input['stageEndDate'] ?? null;
+        $datePattern = '/^\d{4}-\d{2}-\d{2}$/D';
+
+        if (
+            !is_string($stageStartDate)
+            || !preg_match($datePattern, $stageStartDate)
+            || !is_string($stageEndDate)
+            || !preg_match($datePattern, $stageEndDate)
+        ) {
+            send_error('Veuillez renseigner des dates de stage valides.', 400);
+        }
+
+        $startDate = DateTimeImmutable::createFromFormat('!Y-m-d', $stageStartDate);
+        $endDate = DateTimeImmutable::createFromFormat('!Y-m-d', $stageEndDate);
+        if (
+            !$startDate
+            || !$endDate
+            || $startDate->format('Y-m-d') !== $stageStartDate
+            || $endDate->format('Y-m-d') !== $stageEndDate
+        ) {
+            send_error('Veuillez renseigner des dates de stage valides.', 400);
+        }
+        if ($endDate <= $startDate) {
+            send_error('La date de fin doit être après la date de début.', 400);
+        }
+    }
+
     if ($docType === 'releve_notes') {
         $semesterLimits = [1 => 2, 2 => 4, 3 => 6, 4 => 8, 5 => 9];
         $level = (int)($student['niveau'] ?? 0);
@@ -234,6 +265,35 @@ function handle_create_request(PDO $pdo): void
 
     $pdo->beginTransaction();
     try {
+        if ($docType === 'convention_stage') {
+            $stmtLockStudent = $pdo->prepare(
+                'SELECT id_etudiant FROM etudiant WHERE id_etudiant = :studentId FOR UPDATE'
+            );
+            $stmtLockStudent->execute([':studentId' => $input['studentId']]);
+
+            $stmtOverlap = $pdo->prepare('
+                SELECT COUNT(*)
+                FROM convention_stage cs
+                INNER JOIN demande d ON d.id_demande = cs.id_demande
+                WHERE d.id_etudiant = :studentId
+                  AND d.type_document = \'convention_stage\'
+                  AND cs.date_debut_stage <= :endDate
+                  AND cs.date_fin_stage >= :startDate
+            ');
+            $stmtOverlap->execute([
+                ':studentId' => $input['studentId'],
+                ':endDate' => $stageEndDate,
+                ':startDate' => $stageStartDate,
+            ]);
+            if ((int)$stmtOverlap->fetchColumn() > 0) {
+                $pdo->rollBack();
+                send_error(
+                    'Ces dates chevauchent une demande de convention de stage déjà enregistrée. Veuillez choisir une autre période.',
+                    409
+                );
+            }
+        }
+
         // Insérer dans demande
         $stmtIns = $pdo->prepare('
             INSERT INTO demande (numero_reference, type_document, statut, date_demande, id_etudiant)
@@ -293,8 +353,8 @@ function handle_create_request(PDO $pdo): void
             }
 
             $stageType = in_array($input['stageType'] ?? '', ['Initiation', 'Technique', 'PFA', 'PFE']) ? $input['stageType'] : 'Technique';
-            $debut = !empty($input['stageStartDate']) ? date('Y-m-d', strtotime($input['stageStartDate'])) : date('Y-m-d');
-            $fin = !empty($input['stageEndDate']) ? date('Y-m-d', strtotime($input['stageEndDate'])) : date('Y-m-d', strtotime('+30 days'));
+            $debut = $stageStartDate;
+            $fin = $stageEndDate;
 
             $stmtCs = $pdo->prepare('
                 INSERT INTO convention_stage (
