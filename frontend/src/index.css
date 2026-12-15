@@ -153,6 +153,26 @@
 }
 
 @layer utilities {
+  .phone-float {
+    animation: phoneFloat 3.5s ease-in-out infinite;
+  }
+
+  .phone-card-enter,
+  .phone-form-enter {
+    animation: phoneEnter 0.35s ease-out both;
+  }
+
+  .phone-progress-fill {
+    transform-origin: left;
+    animation: phoneProgress 0.8s ease-out 0.1s both;
+  }
+
+  .phone-cursor {
+    animation: phoneCursor 0.8s steps(2, start) infinite;
+  }
+}
+
+@layer utilities {
   .shadow-elegant {
     box-shadow: var(--shadow-md);
   }
@@ -188,5 +208,50 @@
   }
   50% {
     transform: translateY(-10px);
+  }
+}
+
+@keyframes phoneFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes phoneEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes phoneProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes phoneCursor {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-float,
+  .phone-card-enter,
+  .phone-form-enter,
+  .phone-progress-fill,
+  .phone-cursor {
+    animation: none;
   }
 }
