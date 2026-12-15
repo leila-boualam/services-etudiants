@@ -127,7 +127,6 @@ export function RequestsTable({
   const [selectedRequest, setSelectedRequest] = useState<DocumentRequest | null>(requests[0] ?? null);
   const [criteria, setCriteria] = useState<Criterion[]>(() => (requests[0] ? criteriaFor(requests[0]) : []));
   const [historyItems, setHistoryItems] = useState<RequestHistoryItem[]>([]);
-  const [historySummaries, setHistorySummaries] = useState<Record<string, string>>({});
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [decision, setDecision] = useState<"accept" | "reject" | "reopen" | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
@@ -157,9 +156,10 @@ export function RequestsTable({
   }, [requests, selectedRequest]);
 
   useEffect(() => {
-    if (!selectedRequest) {
+    if (historyMode || !selectedRequest) {
       setCriteria([]);
       setHistoryItems([]);
+      setIsLoadingHistory(false);
       return;
     }
     setCriteria(criteriaFor(selectedRequest));
@@ -168,40 +168,7 @@ export function RequestsTable({
       .then(setHistoryItems)
       .catch(() => setHistoryItems([]))
       .finally(() => setIsLoadingHistory(false));
-  }, [selectedRequest]);
-
-  useEffect(() => {
-    if (!historyMode || requests.length === 0) {
-      setHistorySummaries({});
-      return;
-    }
-    let cancelled = false;
-    Promise.all(
-      requests.map(async (request) => {
-        try {
-          const items = await getRequestHistory(request.id);
-          return [
-            request.id,
-            items.length > 0
-              ? items
-                  .map(
-                    (item) =>
-                      `${formatSafeDate(item.date, "dd/MM/yyyy HH:mm")} — ${item.comment || item.action || "Événement enregistré"}`
-                  )
-                  .join("\n")
-              : "Aucun événement",
-          ] as const;
-        } catch {
-          return [request.id, "Historique indisponible"] as const;
-        }
-      })
-    ).then((entries) => {
-      if (!cancelled) setHistorySummaries(Object.fromEntries(entries));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [historyMode, requests]);
+  }, [historyMode, selectedRequest]);
 
   useEffect(() => {
     return () => {
@@ -425,13 +392,12 @@ export function RequestsTable({
                 <th className="w-[150px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Étudiant</th>
                 <th className="w-[180px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Document</th>
                 <th className="w-[110px] px-3 py-3 text-sm font-semibold text-[#1554e9]">État</th>
-                <th className="w-[300px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Chronologie</th>
               </tr>
             </thead>
             <tbody>
               {displayRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-800">
+                  <td colSpan={4} className="px-4 py-10 text-center text-sm text-slate-800">
                     Aucune demande trouvée
                   </td>
                 </tr>
@@ -454,16 +420,6 @@ export function RequestsTable({
                       >
                         {statusLabels[request.status]}
                       </Badge>
-                    </td>
-                    <td className="w-[300px] px-3 py-3 align-top text-xs leading-5 text-[#0d0f17]">
-                      {(historySummaries[request.id] || "Chargement...").split("\n").map((line, index) => (
-                        <div
-                          key={`${request.id}-${index}`}
-                          className="break-words [overflow-wrap:anywhere]"
-                        >
-                          {line}
-                        </div>
-                      ))}
                     </td>
                   </tr>
                 ))
@@ -508,14 +464,14 @@ export function RequestsTable({
           <div className="flex items-center justify-between border-b border-[#dbe5f3] bg-[#f4f7ff] px-4 py-3">
             <div>
               <p className="font-sans text-sm font-semibold text-[#0d0f17]">
-                {historyMode ? "Dossiers archivés" : "Liste des demandes"}
+                Liste des demandes
               </p>
               <p className="text-xs text-slate-800">
                 {requests.length} résultat(s)
               </p>
             </div>
             <Badge variant="outline" className="rounded-full bg-white/80 text-[11px] font-semibold dark:bg-card">
-              {historyMode ? "Chronologie" : "File active"}
+              File active
             </Badge>
           </div>
 
@@ -587,12 +543,6 @@ export function RequestsTable({
                       </div>
                     </div>
 
-                    {historyMode && (
-                      <p className="mt-2 truncate rounded-md bg-muted/40 px-2 py-1 text-[11px] text-slate-800">
-                        <span className="font-semibold text-[#0d0f17]">Dernier suivi :</span>{" "}
-                        {historySummaries[request.id] || "Chargement..."}
-                      </p>
-                    )}
                   </button>
                 );
               })
