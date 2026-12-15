@@ -76,7 +76,7 @@ export default function AdminHistorique() {
                   value={documentTypeFilter}
                   onValueChange={setDocumentTypeFilter}
                 >
-                  <SelectTrigger className="border-[#dbe5f3] bg-white">
+                  <SelectTrigger className="border-[#dbe5f3] bg-white text-black">
                     <SelectValue placeholder="Tous les documents" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover z-50">
@@ -92,7 +92,7 @@ export default function AdminHistorique() {
 
               <div className="w-full sm:w-[200px]">
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="border-[#dbe5f3] bg-white">
+                  <SelectTrigger className="border-[#dbe5f3] bg-white text-black">
                     <SelectValue placeholder="Tous les états" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover z-50">
