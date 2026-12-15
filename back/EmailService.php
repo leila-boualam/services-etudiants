@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /**
  * Service d'envoi d'email avec PHPMailer
  */
@@ -14,8 +16,9 @@ use PHPMailer\PHPMailer\Exception;
 /**
  * Génère le header HTML pour les emails
  */
-function get_email_header(): string
+function get_email_header(string $serviceName = 'Service Scolarité'): string
 {
+    $safeService = htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8');
     return '
     <tr>
         <td style="background-color: #f8f9fa; padding: 30px 40px; border-bottom: 1px solid #e9ecef;">
@@ -26,7 +29,7 @@ function get_email_header(): string
                             <tr>
                                 <td align="center" style="padding: 0 0 8px 0;">
                                     <span style="color: #212529; font-size: 24px; font-weight: 600; font-family: Arial, sans-serif; line-height: 1.2;">
-                                        Service Scolarité
+                                        ' . $safeService . '
                                     </span>
                                 </td>
                             </tr>
@@ -48,9 +51,10 @@ function get_email_header(): string
 /**
  * Génère le footer HTML pour les emails
  */
-function get_email_footer(): string
+function get_email_footer(string $serviceName = 'ENSA Tétouan'): string
 {
     $currentYear = date('Y');
+    $safeService = htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8');
     return '
     <tr>
         <td style="padding: 25px 40px; background-color: #f8f9fa; border-top: 1px solid #e9ecef;">
@@ -65,7 +69,7 @@ function get_email_footer(): string
                 <tr>
                     <td align="center" style="padding: 0;">
                         <span style="color: #adb5bd; font-size: 12px; font-family: Arial, sans-serif; line-height: 1.5;">
-                            © ' . $currentYear . ' Service Scolarité - Tous droits réservés.
+                            © ' . $currentYear . ' ' . $safeService . ' — ENSA Tétouan - Tous droits réservés.
                         </span>
                     </td>
                 </tr>
@@ -241,15 +245,16 @@ function convert_text_to_html(string $text): string
 /**
  * Génère un template HTML complet pour l'email
  */
-function create_email_template(string $content, bool $isHtml = false): string
+function create_email_template(string $content, bool $isHtml = false, string $serviceName = 'Service Scolarité'): string
 {
     // Si le contenu est déjà en HTML (contient des balises HTML), l'utiliser tel quel
     // Sinon, le convertir même si isHtml = true (car les messages sont souvent en texte brut)
     $isActuallyHtml = $isHtml && (strip_tags($content) !== $content);
     $bodyContent = $isActuallyHtml ? $content : convert_text_to_html($content);
     
-    $header = get_email_header();
-    $footer = get_email_footer();
+    $header = get_email_header($serviceName);
+    $footer = get_email_footer($serviceName);
+    $safeService = htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8');
     
     return '
 <!DOCTYPE html>
@@ -258,7 +263,7 @@ function create_email_template(string $content, bool $isHtml = false): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>Email Service Scolarité</title>
+    <title>Email ' . $safeService . '</title>
     <!--[if mso]>
     <style type="text/css">
         body, table, td { font-family: Arial, sans-serif !important; }
@@ -288,7 +293,7 @@ function create_email_template(string $content, bool $isHtml = false): string
 </html>';
 }
 
-function send_email_to_student(string $to, string $subject, string $message, bool $isHtml = false, ?array $attachment = null): array
+function send_email_to_student(string $to, string $subject, string $message, bool $isHtml = false, ?array $attachment = null, ?string $serviceName = null): array
 {
     // Charger la configuration email si elle existe
     $configFile = __DIR__ . '/email_config.php';
@@ -296,6 +301,9 @@ function send_email_to_student(string $to, string $subject, string $message, boo
     if (file_exists($configFile)) {
         $config = require $configFile;
     }
+    $smtpConfig = is_array($config['smtp'] ?? null) ? $config['smtp'] : [];
+    $fromConfig = is_array($config['from'] ?? null) ? $config['from'] : [];
+    $effectiveService = $serviceName ?: ($config['smtp_from_name'] ?? $fromConfig['name'] ?? 'Service Scolarité');
     
     // Vérifier si on est en mode développement
     // Si dev_mode est explicitement défini à false, on ignore la détection automatique
@@ -313,8 +321,9 @@ function send_email_to_student(string $to, string $subject, string $message, boo
         try {
             if ($isDevelopment) {
                 // En développement, simuler l'envoi (pas de configuration SMTP requise)
-                $htmlBody = create_email_template($message, $isHtml);
+                $htmlBody = create_email_template($message, $isHtml, $effectiveService);
                 error_log("=== EMAIL SIMULÉ (PHPMailer disponible) ===");
+                error_log("De: $effectiveService");
                 error_log("À: $to");
                 error_log("Sujet: $subject");
                 error_log("Message HTML:\n$htmlBody");
@@ -328,13 +337,13 @@ function send_email_to_student(string $to, string $subject, string $message, boo
             
             // Configuration SMTP depuis le fichier de config ou variables d'environnement
             $mail->isSMTP();
-            $mail->Host = $config['smtp_host'] ?? getenv('SMTP_HOST') ?: 'smtp.gmail.com';
+            $mail->Host = $smtpConfig['host'] ?? $config['smtp_host'] ?? getenv('SMTP_HOST') ?: 'smtp.gmail.com';
             $mail->SMTPAuth = true;
-            $mail->Username = $config['smtp_user'] ?? getenv('SMTP_USER') ?: 'votre-email@gmail.com';
-            $mail->Password = $config['smtp_pass'] ?? getenv('SMTP_PASS') ?: 'votre-mot-de-passe-app';
+            $mail->Username = $smtpConfig['username'] ?? $config['smtp_user'] ?? getenv('SMTP_USER') ?: 'votre-email@gmail.com';
+            $mail->Password = $smtpConfig['password'] ?? $config['smtp_pass'] ?? getenv('SMTP_PASS') ?: 'votre-mot-de-passe-app';
             
             // Déterminer le type de chiffrement selon le port
-            $port = (int)($config['smtp_port'] ?? getenv('SMTP_PORT') ?: 587);
+            $port = (int)($smtpConfig['port'] ?? $config['smtp_port'] ?? getenv('SMTP_PORT') ?: 587);
             $mail->Port = $port;
             
             // Port 465 = SSL, Port 587 = TLS
@@ -345,13 +354,13 @@ function send_email_to_student(string $to, string $subject, string $message, boo
             }
             
             // Expéditeur et destinataire
-            $fromEmail = $config['smtp_from'] ?? getenv('SMTP_FROM') ?: 'scolarite@univ.ma';
-            $fromName = $config['smtp_from_name'] ?? 'Service Scolarité';
+            $fromEmail = $fromConfig['email'] ?? $config['smtp_from'] ?? getenv('SMTP_FROM') ?: 'scolarite@univ.ma';
+            $fromName = $effectiveService . ' — ENSA Tétouan';
             $mail->setFrom($fromEmail, $fromName);
             $mail->addAddress($to);
             
             // Créer le template HTML avec le footer
-            $htmlBody = create_email_template($message, $isHtml);
+            $htmlBody = create_email_template($message, $isHtml, $effectiveService);
             
             // Créer une version texte pour les clients email qui ne supportent pas HTML
             $textBody = strip_tags($htmlBody);
@@ -394,8 +403,9 @@ function send_email_to_student(string $to, string $subject, string $message, boo
     
     // Fallback : utiliser la fonction mail() de PHP
     if ($isDevelopment) {
-        $htmlBody = create_email_template($message, $isHtml);
+        $htmlBody = create_email_template($message, $isHtml, $effectiveService);
         error_log("=== EMAIL SIMULÉ ===");
+        error_log("De: $effectiveService");
         error_log("À: $to");
         error_log("Sujet: $subject");
         error_log("Message HTML:\n$htmlBody");
@@ -408,7 +418,7 @@ function send_email_to_student(string $to, string $subject, string $message, boo
     }
     
     // Créer le template HTML avec le footer pour le fallback mail()
-    $htmlBody = create_email_template($message, $isHtml);
+    $htmlBody = create_email_template($message, $isHtml, $effectiveService);
     
     // Note: mail() natif ne supporte pas facilement les pièces jointes
     // Si une pièce jointe est fournie, logger un avertissement
@@ -416,8 +426,9 @@ function send_email_to_student(string $to, string $subject, string $message, boo
         error_log("ATTENTION: Une pièce jointe PDF était prévue mais ne peut pas être envoyée avec mail() natif. Utilisez PHPMailer pour les pièces jointes.");
     }
     
-    $headers = "From: scolarite@univ.ma\r\n";
-    $headers .= "Reply-To: scolarite@univ.ma\r\n";
+    $fromEmail = $config['smtp_from'] ?? getenv('SMTP_FROM') ?: 'scolarite@univ.ma';
+    $headers = "From: {$effectiveService} — ENSA Tétouan <{$fromEmail}>\r\n";
+    $headers .= "Reply-To: {$fromEmail}\r\n";
     $headers .= "MIME-Version: 1.0\r\n";
     $headers .= "Content-Type: text/html; charset=UTF-8\r\n";
     $headers .= "X-Mailer: PHP/" . phpversion();

@@ -10,7 +10,7 @@ import type {
 
 export class LoginError extends Error {
   constructor(
-    public readonly kind: "network" | "server",
+    public readonly kind: "invalid" | "network" | "server",
     message: string,
   ) {
     super(message);
@@ -31,7 +31,7 @@ function getApiBase(): string {
     return "";
   }
 
-  return "http://localhost/PLATEFORME_GESTION_SERVICES_ETUDIANTS/backend";
+  return "http://localhost/services-etudiants/back/index.php";
 }
 
 const API_BASE = getApiBase();
@@ -180,6 +180,8 @@ const mapComplaint = (c: any): Complaint => {
     description: c.description ? String(c.description) : '',
     status: c.status || 'pending',
     dbStatus: c.dbStatus || undefined,
+    escalated: c.escalated === true,
+    ageDays: typeof c.ageDays === "number" ? c.ageDays : undefined,
     result: c.result ? c.result : undefined,
     createdAt: toDate(c.createdAt) || new Date(),
     response: c.response ? String(c.response) : undefined,
@@ -226,7 +228,11 @@ export async function updateRequestStatus(
     throw new Error("Le motif de réouverture est obligatoire.");
   }
 
-  return fetchJson<{ ok: boolean }>(`/api/requests/${id}/status`, {
+  return fetchJson<{
+    ok: boolean;
+    emailSent: boolean | null;
+    emailMessage: string | null;
+  }>(`/api/requests/${id}/status`, {
     method: "POST",
     body: JSON.stringify({ status, adminId, rejectionReason }),
   });
@@ -261,10 +267,37 @@ export async function getComplaints(service?: string): Promise<Complaint[]> {
 }
 
 export async function loginAdmin(identifier: string, password: string): Promise<AdminUser> {
-  return fetchJson<AdminUser>("/api/login", {
-    method: "POST",
-    body: JSON.stringify({ identifier, password }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, password }),
+    });
+  } catch {
+    throw new LoginError("network", "Serveur injoignable");
+  }
+
+  // 400 / 401 : identifiants refusés (message unique, on ne dit pas ce qui est faux)
+  if (res.status === 400 || res.status === 401) {
+    throw new LoginError("invalid", "Identifiants incorrects");
+  }
+  // Tout le reste (404, 500...) : problème serveur, détail dans la console du navigateur
+  if (!res.ok) {
+    console.error("Login : erreur serveur", res.status, await res.text().catch(() => ""));
+    throw new LoginError("server", `Erreur serveur (${res.status})`);
+  }
+
+  let user: AdminUser;
+  try {
+    user = await res.json();
+  } catch {
+    throw new LoginError("server", "Réponse invalide du serveur");
+  }
+  if (!user || (user.role !== "ADMIN" && user.role !== "AGENT")) {
+    throw new LoginError("server", "Réponse invalide du serveur");
+  }
+  return user;
 }
 
 export async function createRequest(request: {
@@ -352,8 +385,7 @@ export async function sendEmailToStudent(
 }
 
 export async function downloadDocument(requestId: string): Promise<Blob> {
-  const API_BASE_DOWNLOAD = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "" : "http://localhost/PLATEFORME_GESTION_SERVICES_ETUDIANTS/backend");
-  const res = await fetch(`${API_BASE_DOWNLOAD}/api/requests/${requestId}/download`, {
+  const res = await fetch(`${API_BASE}/api/requests/${requestId}/download`, {
     method: "GET",
   });
 
@@ -410,6 +442,21 @@ export interface StudentDemand {
   status: string;
   date: string;
   label: string;
+  claim: {
+    allowed: boolean;
+    natures: string[];
+    reason: "already" | "delay" | null;
+    daysLeft: number | null;
+    message: string | null;
+  };
+  complaint: {
+    referenceNumber: string;
+    nature: string;
+    state: "Ouverte" | "Escaladée" | "Clôturée";
+    result: string | null;
+    response: string | null;
+    createdAt: string;
+  } | null;
 }
 
 export async function getStudentDemands(email: string, apogee: string, cin: string): Promise<StudentDemand[]> {

@@ -77,13 +77,13 @@ export function TablePagination({
   };
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-4">
-      <div className="text-sm text-muted-foreground">
+    <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
+      <div className="whitespace-nowrap text-sm text-muted-foreground">
         Affichage de <span className="font-medium text-foreground">{startIndex}</span> à{" "}
         <span className="font-medium text-foreground">{endIndex}</span> sur{" "}
         <span className="font-medium text-foreground">{totalItems}</span> résultat(s)
       </div>
-      <Pagination>
+      <Pagination className="mx-0 w-auto">
         <PaginationContent>
           <PaginationItem>
             <Button

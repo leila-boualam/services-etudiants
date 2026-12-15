@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Award, BookOpen, Briefcase, CheckCircle2, Clock3, FileText, GraduationCap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UnifiedRequestForm } from "@/components/forms/UnifiedRequestForm";
-import RequestTracker from "@/components/forms/RequestTracker";
 import {
   Sheet,
   SheetContent,
@@ -91,7 +90,6 @@ function RequestIllustration() {
 }
 
 const Index = () => {
-  const location = useLocation();
   const [selectedRequest, setSelectedRequest] = useState<DocumentType | null>(null);
   const [isRequestPanelOpen, setIsRequestPanelOpen] = useState(false);
 
@@ -99,14 +97,6 @@ const Index = () => {
     setSelectedRequest(documentType ?? null);
     setIsRequestPanelOpen(true);
   };
-
-  useEffect(() => {
-    if (!location.hash) return;
-    const sectionId = decodeURIComponent(location.hash.slice(1));
-    window.requestAnimationFrame(() => {
-      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
-    });
-  }, [location.hash]);
 
   const documentRequests = [
     {
@@ -170,7 +160,7 @@ const Index = () => {
                 variant="outline"
                 className="h-12 rounded-full border-2 border-blue-600 bg-transparent px-7 text-base font-semibold text-blue-300 hover:bg-blue-600/10 hover:text-white"
               >
-                <Link to="/#suivi">Suivre ma demande</Link>
+                <Link to="/suivi">Suivre ma demande</Link>
               </Button>
             </div>
           </div>
@@ -240,12 +230,6 @@ const Index = () => {
           </div>
         </SheetContent>
       </Sheet>
-
-      <section id="suivi" className="scroll-mt-20 bg-background py-12 sm:py-16">
-        <div className="container max-w-2xl">
-          <RequestTracker />
-        </div>
-      </section>
 
       <footer className="border-t border-border bg-background py-7">
         <div className="container text-center">

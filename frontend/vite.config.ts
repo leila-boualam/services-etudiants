@@ -1,26 +1,24 @@
-import path from 'path'
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react-swc'
+import path from "path";
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react-swc";
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [
-    react(),
-  ],
+  plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
+      "@": path.resolve(__dirname, "src"),
     },
   },
   server: {
     port: 5173,
     proxy: {
-      '/api': {
-        target: 'http://localhost/PLATEFORME_GESTION_SERVICES_ETUDIANTS/backend',
+      "/api": {
+        target: "http://localhost",
         changeOrigin: true,
         secure: false,
-        // Ne pas réécrire le chemin, on veut garder /api dans l'URL
-        rewrite: (path) => path,
+        rewrite: (path) =>
+          `/services-etudiants/back/index.php${path}`,
         // Logs pour le débogage (désactivé par défaut, activer si nécessaire)
         // configure: (proxy, options) => {
         //   proxy.on('error', (err, req, res) => {
@@ -30,4 +28,4 @@ export default defineConfig({
       },
     },
   },
-})
+});
