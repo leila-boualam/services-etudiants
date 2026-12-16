@@ -83,7 +83,6 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
     { id: "identity", label: "Identité et dossier étudiant vérifiés", source: "Auto", checked: true },
     { id: "fees", label: "Frais d'inscription réglés", source: "Auto", checked: request.student.fraisPayes !== false },
     { id: "results", label: "Résultats / situation pédagogique à jour", source: "Auto", checked: request.student.resultatsPublies !== false },
-    { id: "documents", label: "Pièces justificatives contrôlées", source: "Agent", checked: false },
     { id: "data", label: "Informations de la demande conformes", source: "Agent", checked: false },
   ];
   if (isStage(request)) {
