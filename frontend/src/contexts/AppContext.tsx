@@ -52,7 +52,7 @@ interface AppContextType {
   ) => Promise<{ id: string; referenceNumber: string }>;
   updateRequestStatus: (
     id: string,
-    status: "accepted" | "rejected" | "pending",
+    status: "accepted" | "rejected",
     adminId?: string,
     rejectionReason?: string,
   ) => Promise<{
@@ -267,7 +267,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       rejectionReason,
     }: {
       id: string;
-      status: "accepted" | "rejected" | "pending";
+      status: "accepted" | "rejected";
       adminId?: string;
       rejectionReason?: string;
     }) => updateRequestStatusAPI(id, status, adminId, rejectionReason),
@@ -342,7 +342,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateRequestStatus = async (
     id: string,
-    status: "accepted" | "rejected" | "pending",
+    status: "accepted" | "rejected",
     adminId?: string,
     rejectionReason?: string,
   ) => {
