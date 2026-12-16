@@ -130,6 +130,33 @@ const extendedSchema = baseSchema
         "Le numéro de référence de document est obligatoire pour une réclamation",
       path: ["relatedRequestNumber"],
     },
+  )
+  .refine(
+    (data) =>
+      data.documentType !== "convention_stage" || !!data.stageStartDate,
+    {
+      message: "Veuillez choisir la date de début du stage",
+      path: ["stageStartDate"],
+    },
+  )
+  .refine(
+    (data) =>
+      data.documentType !== "convention_stage" || !!data.stageEndDate,
+    {
+      message: "Veuillez choisir la date de fin du stage",
+      path: ["stageEndDate"],
+    },
+  )
+  .refine(
+    (data) =>
+      data.documentType !== "convention_stage" ||
+      !data.stageStartDate ||
+      !data.stageEndDate ||
+      data.stageEndDate > data.stageStartDate,
+    {
+      message: "La date de fin doit être après la date de début",
+      path: ["stageEndDate"],
+    },
   );
 
 type FormData = z.infer<typeof extendedSchema>;
@@ -900,10 +927,20 @@ export function UnifiedRequestForm({
                     <div className="space-y-2">
                       <Label>Date de début *</Label>
                       <Input type="date" {...register("stageStartDate")} />
+                      {errors.stageStartDate && (
+                        <p className="text-xs text-destructive">
+                          {errors.stageStartDate.message}
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label>Date de fin *</Label>
                       <Input type="date" {...register("stageEndDate")} />
+                      {errors.stageEndDate && (
+                        <p className="text-xs text-destructive">
+                          {errors.stageEndDate.message}
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label>Indemnité mensuelle (optionnelle)</Label>
