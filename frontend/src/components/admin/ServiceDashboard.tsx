@@ -6,20 +6,23 @@ import { RequestStatus } from "@/types";
 import { GraduationCap, Check, X, Bell } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
-const REPARTITION_COLORS = ["#0f52d6", "#10b981", "#6366f1", "#f59e0b"];
+const REPARTITION_COLORS = ["#2563eb", "#f59e0b", "#db2777", "#38bdf8"];
 
 // Pastilles de statut (couleurs de la maquette)
-const STATUS_BADGE: Record<RequestStatus, { label: string; className: string }> = {
-  pending:  { label: "En attente", className: "bg-[#fff0d1] text-[#9a6400]" },
-  accepted: { label: "Traitée",    className: "bg-[#dff5ec] text-[#12805c]" },
-  rejected: { label: "Refusée",    className: "bg-[#fde6ea] text-[#c0334d]" },
+const STATUS_BADGE: Record<
+  RequestStatus,
+  { label: string; className: string }
+> = {
+  pending: { label: "En attente", className: "bg-[#fff0d1] text-[#9a6400]" },
+  accepted: { label: "Traitée", className: "bg-[#dff5ec] text-[#12805c]" },
+  rejected: { label: "Refusée", className: "bg-[#fde6ea] text-[#c0334d]" },
 };
 
 // Lignes de la répartition pour la Scolarité
 const SCOLARITE_ROWS = [
   { key: "attestation_scolarite", label: "Attestations de scolarité" },
-  { key: "attestation_reussite",  label: "Attestations de réussite" },
-  { key: "releve_notes",          label: "Relevés de notes" },
+  { key: "attestation_reussite", label: "Attestations de réussite" },
+  { key: "releve_notes", label: "Relevés de notes" },
 ];
 // Types de stage pour le service des Stages
 const STAGE_TYPES = ["Initiation", "Technique", "PFA", "PFE"];
@@ -32,10 +35,12 @@ export function ServiceDashboard() {
   const isStage = currentAdmin?.serviceCode === "CONVENTION_STAGE";
 
   // 1) Les 4 compteurs
-  const pending  = requests.filter((r) => r.status === "pending").length;
+  const pending = requests.filter((r) => r.status === "pending").length;
   const accepted = requests.filter((r) => r.status === "accepted").length;
   const rejected = requests.filter((r) => r.status === "rejected").length;
-  const openComplaints = complaints.filter((c) => c.status === "pending").length;
+  const openComplaints = complaints.filter(
+    (c) => c.status === "pending",
+  ).length;
 
   // 2) La répartition (diagramme circulaire)
   const repartition = (
@@ -52,7 +57,10 @@ export function ServiceDashboard() {
     ...item,
     color: REPARTITION_COLORS[index % REPARTITION_COLORS.length],
   }));
-  const totalRepartition = repartition.reduce((sum, item) => sum + item.count, 0);
+  const totalRepartition = repartition.reduce(
+    (sum, item) => sum + item.count,
+    0,
+  );
   const activeSlices = repartition.filter((item) => item.count > 0);
 
   // 3) Les 5 dernières demandes (déjà triées de la plus récente à la plus ancienne)
@@ -64,9 +72,12 @@ export function ServiceDashboard() {
       title: "En attente",
       value: pending,
       icon: <GraduationCap className="h-5 w-5" />,
-      cardClass: "bg-white/95 border-slate-200/80 dark:bg-card dark:border-border",
-      iconCircleClass: "bg-[#e6efff] text-[#2563eb] dark:bg-blue-500/20 dark:text-blue-400",
-      arrowCircleClass: "bg-[#eef4ff] text-[#3b82f6] dark:bg-blue-500/15 dark:text-blue-400",
+      cardClass:
+        "border-border bg-card",
+      iconCircleClass:
+        "bg-blue-600/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400",
+      arrowCircleClass:
+        "bg-blue-600/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400",
       waveFrom: "#2563eb",
       waveTo: "#93c5fd",
       onClick: () => navigate("/admin/demandes"),
@@ -76,9 +87,11 @@ export function ServiceDashboard() {
       title: "Traitées",
       value: accepted,
       icon: <Check className="h-5 w-5" strokeWidth={3} />,
-      cardClass: "bg-white/95 border-slate-200/80 dark:bg-card dark:border-border",
-      iconCircleClass: "bg-[#10b981] text-white",
-      arrowCircleClass: "bg-[#ecfdf5] text-[#10b981] dark:bg-emerald-500/15 dark:text-emerald-400",
+      cardClass:
+        "border-border bg-card",
+      iconCircleClass: "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400",
+      arrowCircleClass:
+        "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
       waveFrom: "#059669",
       waveTo: "#6ee7b7",
       onClick: () => navigate("/admin/historique"),
@@ -89,9 +102,11 @@ export function ServiceDashboard() {
       value: rejected,
       icon: <X className="h-5 w-5" strokeWidth={3.5} />,
       cardClass:
-        "bg-gradient-to-br from-[#fff5f7] to-[#ffecef] border-[#fecdd3]/70 dark:bg-none dark:bg-card dark:border-border",
-      iconCircleClass: "bg-[#ffdce3] text-[#e11d48] dark:bg-rose-500/20 dark:text-rose-400",
-      arrowCircleClass: "bg-[#ffe4e9] text-[#e11d48] dark:bg-rose-500/15 dark:text-rose-400",
+        "border-pink-200 bg-pink-50/70 dark:border-pink-500/30 dark:bg-card",
+      iconCircleClass:
+        "bg-pink-600/10 text-pink-600 dark:bg-pink-500/20 dark:text-pink-400",
+      arrowCircleClass:
+        "bg-pink-600/10 text-pink-600 dark:bg-pink-500/15 dark:text-pink-400",
       waveFrom: "#e11d48",
       waveTo: "#fda4af",
       onClick: () => navigate("/admin/historique"),
@@ -101,9 +116,12 @@ export function ServiceDashboard() {
       title: "Réclamations ouvertes",
       value: openComplaints,
       icon: <Bell className="h-5 w-5" />,
-      cardClass: "bg-white/95 border-slate-200/80 dark:bg-card dark:border-border",
-      iconCircleClass: "bg-[#ede9fe] text-[#7c3aed] dark:bg-purple-500/20 dark:text-purple-400",
-      arrowCircleClass: "bg-[#f3e8ff] text-[#7c3aed] dark:bg-purple-500/15 dark:text-purple-400",
+      cardClass:
+        "border-border bg-card",
+      iconCircleClass:
+        "bg-purple-600/10 text-purple-600 dark:bg-purple-500/20 dark:text-purple-400",
+      arrowCircleClass:
+        "bg-purple-600/10 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400",
       waveFrom: "#7c3aed",
       waveTo: "#c4b5fd",
       onClick: () => navigate("/admin/reclamations"),
@@ -111,12 +129,14 @@ export function ServiceDashboard() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-full space-y-6 bg-white font-sans">
       <div>
-        <h1 className="font-display text-3xl font-bold">
+        <h1 className="font-sans text-3xl font-bold text-foreground">
           {isStage ? "Service des Stages" : "Service Scolarité"}
         </h1>
-        <p className="text-muted-foreground">Services pour les étudiants › Tableau de bord</p>
+        <p className="mt-1 text-muted-foreground">
+          Services pour les étudiants › Tableau de bord
+        </p>
       </div>
 
       {/* Les 4 compteurs */}
@@ -128,8 +148,10 @@ export function ServiceDashboard() {
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         {/* Répartition */}
-        <Card className="shadow-elegant">
-          <CardHeader><CardTitle className="font-display">Répartition</CardTitle></CardHeader>
+        <Card className="rounded-2xl border border-border bg-card shadow-sm">
+          <CardHeader>
+            <CardTitle className="font-sans">Répartition</CardTitle>
+          </CardHeader>
           <CardContent>
             {isLoadingRequests ? (
               <p className="text-sm text-muted-foreground">Chargement…</p>
@@ -160,7 +182,10 @@ export function ServiceDashboard() {
                       </Pie>
                       <Tooltip
                         formatter={(value: number, name: string) => {
-                          const pct = totalRepartition > 0 ? Math.round((value / totalRepartition) * 100) : 0;
+                          const pct =
+                            totalRepartition > 0
+                              ? Math.round((value / totalRepartition) * 100)
+                              : 0;
                           return [`${value} (${pct}%)`, name];
                         }}
                         contentStyle={{
@@ -184,7 +209,10 @@ export function ServiceDashboard() {
 
                 <div className="space-y-3">
                   {repartition.map((item) => {
-                    const pct = totalRepartition > 0 ? Math.round((item.count / totalRepartition) * 100) : 0;
+                    const pct =
+                      totalRepartition > 0
+                        ? Math.round((item.count / totalRepartition) * 100)
+                        : 0;
                     return (
                       <div
                         key={item.label}
@@ -201,7 +229,9 @@ export function ServiceDashboard() {
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2 text-sm tabular-nums">
-                          <span className="font-bold text-foreground">{item.count}</span>
+                          <span className="font-bold text-foreground">
+                            {item.count}
+                          </span>
                           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
                             {pct}%
                           </span>
@@ -216,8 +246,10 @@ export function ServiceDashboard() {
         </Card>
 
         {/* Dernières demandes */}
-        <Card className="shadow-elegant">
-          <CardHeader><CardTitle className="font-display">Dernières demandes</CardTitle></CardHeader>
+        <Card className="rounded-2xl border border-border bg-card shadow-sm">
+          <CardHeader>
+            <CardTitle className="font-sans">Dernières demandes</CardTitle>
+          </CardHeader>
           <CardContent>
             {isLoadingRequests ? (
               <p className="text-sm text-muted-foreground">Chargement…</p>
@@ -235,10 +267,16 @@ export function ServiceDashboard() {
                 <tbody>
                   {latest.map((r) => (
                     <tr key={r.id} className="border-t">
-                      <td className="py-3 font-bold whitespace-nowrap">{r.referenceNumber}</td>
-                      <td className="py-3">{r.student.firstName} {r.student.lastName}</td>
+                      <td className="py-3 font-bold whitespace-nowrap">
+                        {r.referenceNumber}
+                      </td>
                       <td className="py-3">
-                        <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${STATUS_BADGE[r.status].className}`}>
+                        {r.student.firstName} {r.student.lastName}
+                      </td>
+                      <td className="py-3">
+                        <span
+                          className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${STATUS_BADGE[r.status].className}`}
+                        >
                           {STATUS_BADGE[r.status].label}
                         </span>
                       </td>

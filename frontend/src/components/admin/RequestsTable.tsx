@@ -4,7 +4,6 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import {
   Briefcase,
-  Building2,
   Calendar,
   CheckCircle,
   ChevronRight,
@@ -118,9 +117,9 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
 
 function DetailItem({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="min-w-0 rounded-lg border border-[#dbe5f3] bg-[#f4f7ff] px-3.5 py-2.5">
+    <div className="min-w-0 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5">
       <p className="text-[11px] font-medium uppercase tracking-wider text-slate-800">{label}</p>
-      <p className={cn("mt-1 break-words text-sm font-medium text-[#0d0f17] [overflow-wrap:anywhere]", mono && "font-mono")}>
+      <p className={cn("mt-1 break-words text-sm font-medium text-foreground [overflow-wrap:anywhere]", mono && "font-mono")}>
         {value || "—"}
       </p>
     </div>
@@ -148,6 +147,7 @@ export function RequestsTable({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [previewRequest, setPreviewRequest] = useState<DocumentRequest | null>(null);
   const [previewName, setPreviewName] = useState("");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewFrame = useRef<HTMLIFrameElement>(null);
 
   const pagination = usePagination({
@@ -210,11 +210,44 @@ export function RequestsTable({
     }
   };
 
-  const handleDownload = (request: DocumentRequest, preview = false) => {
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const handleDownload = async (request: DocumentRequest, preview = false) => {
     const name = `document_${request.referenceNumber}.pdf`;
     if (preview) {
-      setPreviewRequest(request);
-      setPreviewName(name);
+      try {
+        const response = await fetch(getDocumentUrl(request.id, true));
+        if (!response.ok) {
+          let message = `Impossible de générer l'aperçu (${response.status}).`;
+          try {
+            const error = await response.json();
+            if (error?.error) message = error.error;
+          } catch {
+            // La réponse peut être une erreur texte ou HTML.
+          }
+          throw new Error(message);
+        }
+
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/pdf")) {
+          throw new Error("Le serveur n'a pas retourné un fichier PDF valide.");
+        }
+
+        const blob = await response.blob();
+        const nextUrl = URL.createObjectURL(blob);
+        setPreviewUrl((currentUrl) => {
+          if (currentUrl) URL.revokeObjectURL(currentUrl);
+          return nextUrl;
+        });
+        setPreviewRequest(request);
+        setPreviewName(name);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Impossible d'afficher l'aperçu PDF.");
+      }
       return;
     }
 
@@ -229,7 +262,14 @@ export function RequestsTable({
   };
 
   const openDecision = (kind: "accept" | "reject", request = activeRequest) => {
-    if (!request || isReadOnly || !canProcessRequest(request)) return;
+    if (!request) {
+      toast.error("Aucune demande sélectionnée.");
+      return;
+    }
+    if (isReadOnly || !canProcessRequest(request)) {
+      toast.error("Seul l'agent du service concerné peut traiter cette demande.");
+      return;
+    }
     const requestCriteria =
       request.id === activeRequest?.id ? criteria : criteriaFor(request);
     const missingRequestCriteria = requestCriteria
@@ -403,7 +443,7 @@ export function RequestsTable({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>
+            <DialogTitle className="font-sans">
               {decision === "accept" ? "Confirmer la validation" : "Confirmer le refus"}
             </DialogTitle>
             <DialogDescription>
@@ -435,6 +475,7 @@ export function RequestsTable({
 
           <DialogFooter>
             <Button
+              type="button"
               variant="outline"
               onClick={() => {
                 setDecision(null);
@@ -445,6 +486,7 @@ export function RequestsTable({
               Annuler
             </Button>
             <Button
+              type="button"
               variant={decision === "reject" ? "destructive" : "default"}
               onClick={confirmDecision}
               disabled={isSubmitting || (decision === "reject" && !decisionReason.trim())}
@@ -460,24 +502,31 @@ export function RequestsTable({
       <Dialog
         open={!!previewRequest}
         onOpenChange={(open) => {
-          if (!open) setPreviewRequest(null);
+          if (!open) {
+            setPreviewRequest(null);
+            setPreviewUrl((currentUrl) => {
+              if (currentUrl) URL.revokeObjectURL(currentUrl);
+              return null;
+            });
+          }
         }}
       >
         <DialogContent className="max-w-5xl">
           <DialogHeader>
-            <DialogTitle>Aperçu PDF</DialogTitle>
+            <DialogTitle className="font-sans">Aperçu PDF</DialogTitle>
             <DialogDescription>{previewName}</DialogDescription>
           </DialogHeader>
-          {previewRequest && (
+          {previewRequest && previewUrl && (
             <iframe
               ref={previewFrame}
-              src={getDocumentUrl(previewRequest.id, true)}
+              src={previewUrl}
               title="Aperçu du document PDF"
               className="h-[65vh] w-full rounded border"
             />
           )}
           <DialogFooter>
             <Button
+              type="button"
               variant="outline"
               onClick={() => previewFrame.current?.contentWindow?.print()}
               className="gap-1.5"
@@ -502,15 +551,15 @@ export function RequestsTable({
 
   if (historyMode) {
     return (
-      <div className="overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
+      <div className="overflow-hidden rounded-xl border border-border bg-transparent">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-[#dbe5f3] bg-[#f4f7ff]">
-                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Réf.</th>
-                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Étudiant</th>
-                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Document</th>
-                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-[#1554e9]">État</th>
+              <tr className="border-b border-border bg-muted/40">
+                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-blue-600">Réf.</th>
+                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-blue-600">Étudiant</th>
+                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-blue-600">Document</th>
+                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-blue-600">État</th>
               </tr>
             </thead>
             <tbody>
@@ -522,14 +571,14 @@ export function RequestsTable({
                 </tr>
               ) : (
                 displayRequests.map((request) => (
-                  <tr key={request.id} className="border-b border-[#dbe5f3] last:border-b-0">
-                    <td className="w-[120px] px-3 py-3 align-top font-mono text-sm font-semibold text-[#0d0f17]">
+                  <tr key={request.id} className="border-b border-border last:border-b-0">
+                    <td className="w-[120px] px-3 py-3 align-top font-mono text-sm font-semibold text-foreground">
                       {request.referenceNumber}
                     </td>
-                    <td className="w-[150px] px-3 py-3 align-top text-sm font-medium text-[#0d0f17]">
+                    <td className="w-[150px] px-3 py-3 align-top text-sm font-medium text-foreground">
                       {request.student.firstName} {request.student.lastName}
                     </td>
-                    <td className="w-[180px] px-3 py-3 align-top text-sm text-[#0d0f17]">
+                    <td className="w-[180px] px-3 py-3 align-top text-sm text-foreground">
                       {documentTypeLabels[request.documentType]}
                     </td>
                     <td className="w-[110px] px-3 py-3 align-top">
@@ -547,7 +596,7 @@ export function RequestsTable({
           </table>
         </div>
         {enablePagination && pagination.totalPages > 1 && (
-          <div className="border-t border-[#dbe5f3] px-3 pb-3 pt-1">
+          <div className="border-t border-border px-3 pb-3 pt-1">
             <TablePagination
               currentPage={pagination.currentPage}
               totalPages={pagination.totalPages}
@@ -569,17 +618,17 @@ export function RequestsTable({
   if (mode === "list") {
     return (
       <>
-      <div className="overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
+      <div className="overflow-hidden rounded-xl border border-border bg-white">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-[#dbe5f3] bg-[#f4f7ff]">
-                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">Réf.</th>
-                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">Étudiant</th>
-                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">Document</th>
-                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">Date</th>
-                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">État</th>
-                <th className="px-3 py-3 text-right text-sm font-semibold text-[#1554e9]">Actions</th>
+              <tr className="border-b border-border bg-muted/40">
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Réf.</th>
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Étudiant</th>
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Document</th>
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Date</th>
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">État</th>
+                <th className="px-3 py-3 text-right text-sm font-semibold text-blue-600">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -591,17 +640,17 @@ export function RequestsTable({
                 </tr>
               ) : (
                 displayRequests.map((request) => (
-                  <tr key={request.id} className="border-b border-[#dbe5f3] last:border-b-0">
-                    <td className="whitespace-nowrap px-3 py-3 align-middle font-mono text-sm font-semibold text-[#0d0f17]">
+                  <tr key={request.id} className="border-b border-border last:border-b-0">
+                    <td className="whitespace-nowrap px-3 py-3 align-middle font-mono text-sm font-semibold text-foreground">
                       {request.referenceNumber}
                     </td>
-                    <td className="px-3 py-3 align-middle text-sm font-medium text-[#0d0f17]">
+                    <td className="px-3 py-3 align-middle text-sm font-medium text-foreground">
                       {request.student.firstName} {request.student.lastName}
                     </td>
-                    <td className="px-3 py-3 align-middle text-sm text-[#0d0f17]">
+                    <td className="px-3 py-3 align-middle text-sm text-foreground">
                       {documentTypeLabels[request.documentType]}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 align-middle text-sm text-[#0d0f17]">
+                    <td className="whitespace-nowrap px-3 py-3 align-middle text-sm text-foreground">
                       {formatSafeDate(request.createdAt, "dd/MM/yyyy")}
                     </td>
                     <td className="px-3 py-3 align-middle">
@@ -617,50 +666,9 @@ export function RequestsTable({
                         <Button asChild variant="outline" size="sm" className="gap-1.5">
                           <Link to={`/admin/demandes/${request.id}`}>
                             <FileText className="h-4 w-4" />
-                            Voir dossier
+                            Voir
                           </Link>
                         </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5"
-                          onClick={() => handleDownload(request, true)}
-                        >
-                          <Eye className="h-4 w-4" />
-                          Aperçu PDF
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDownload(request)}
-                          className="gap-1.5"
-                        >
-                          <Download className="h-4 w-4" />
-                          Télécharger
-                        </Button>
-                        {!isReadOnly && canProcessRequest(request) && (
-                          <>
-                            <Button
-                              variant="success"
-                              size="sm"
-                              onClick={() => openDecision("accept", request)}
-                              disabled={criteriaFor(request).some((item) => !item.checked)}
-                              className="gap-1.5"
-                            >
-                              <CheckCircle className="h-4 w-4" />
-                              Accepter
-                            </Button>
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              onClick={() => openDecision("reject", request)}
-                              className="gap-1.5"
-                            >
-                              <XCircle className="h-4 w-4" />
-                              Refuser
-                            </Button>
-                          </>
-                        )}
                       </div>
                     </td>
                   </tr>
@@ -670,7 +678,7 @@ export function RequestsTable({
           </table>
         </div>
         {enablePagination && pagination.totalPages > 1 && (
-          <div className="border-t border-[#dbe5f3] px-3 pb-3 pt-1">
+          <div className="border-t border-border px-3 pb-3 pt-1">
             <TablePagination
               currentPage={pagination.currentPage}
               totalPages={pagination.totalPages}
@@ -694,8 +702,8 @@ export function RequestsTable({
   return (
     <>
       {currentAdmin?.role === "ADMIN" && (
-        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#c9d8f5] bg-[#f4f7ff] px-4 py-3 text-sm text-[#1554e9]">
-          <ShieldAlert className="h-5 w-5 shrink-0 text-[#1554e9]" />
+        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#c9d8f5] bg-muted/40 px-4 py-3 text-sm text-blue-600">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-blue-600" />
           <span>
             <strong>Supervision uniquement :</strong> lecture seule. Les décisions sont réservées au service compétent.
           </span>
@@ -705,10 +713,10 @@ export function RequestsTable({
       <div className={cn("grid gap-5", mode === "detail" ? "grid-cols-1" : "xl:grid-cols-[minmax(300px,35%)_1fr]")}>
         {/* Colonne gauche : Liste structurée des demandes */}
         {mode !== "detail" && (
-        <div className="flex flex-col overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
-          <div className="flex items-center justify-between border-b border-[#dbe5f3] bg-[#f4f7ff] px-4 py-3">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-white">
+          <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
             <div>
-              <p className="font-sans text-sm font-semibold text-[#0d0f17]">
+              <p className="font-sans text-sm font-semibold text-foreground">
                 Liste des demandes
               </p>
               <p className="text-xs text-slate-800">
@@ -740,17 +748,17 @@ export function RequestsTable({
                     className={cn(
                       "group relative w-full rounded-xl border p-3.5 text-left transition-all",
                       isSelected
-                        ? "border-[#1554e9] bg-[#eff5ff] shadow-sm ring-1 ring-[#1554e9]/20"
-                        : "border-[#dbe5f3] bg-white hover:border-[#1554e9]/60 hover:bg-[#f8faff]"
+                        ? "border-blue-600 bg-[#eff5ff] shadow-sm ring-1 ring-blue-600/20"
+                        : "border-border bg-white hover:border-blue-600/60 hover:bg-[#f8faff]"
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-[#0d0f17]">
+                        <p className="truncate text-sm font-semibold text-foreground">
                           {request.student.firstName} {request.student.lastName}
                         </p>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-700">
-                          <span className="font-mono font-medium text-[#0d0f17]">
+                          <span className="font-mono font-medium text-foreground">
                             {request.referenceNumber}
                           </span>
                           <span>•</span>
@@ -768,9 +776,9 @@ export function RequestsTable({
                     <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-border/60">
                       <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-700">
                         {isStage(request) ? (
-                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#1554e9]" />
+                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                         ) : (
-                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-[#1554e9]" />
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                         )}
                         <span className="truncate">
                           {documentTypeLabels[request.documentType]}
@@ -782,7 +790,7 @@ export function RequestsTable({
                         <ChevronRight
                           className={cn(
                             "h-3.5 w-3.5 transition-transform",
-                            isSelected ? "translate-x-0.5 text-[#1554e9]" : "text-[#64748b] group-hover:translate-x-0.5"
+                            isSelected ? "translate-x-0.5 text-blue-600" : "text-[#64748b] group-hover:translate-x-0.5"
                           )}
                         />
                       </div>
@@ -795,7 +803,7 @@ export function RequestsTable({
           </div>
 
           {enablePagination && pagination.totalPages > 1 && (
-            <div className="border-t border-[#dbe5f3] bg-white px-3 pb-3 pt-1">
+            <div className="border-t border-border bg-white px-3 pb-3 pt-1">
               <TablePagination
                 currentPage={pagination.currentPage}
                 totalPages={pagination.totalPages}
@@ -814,13 +822,13 @@ export function RequestsTable({
         )}
 
         {/* Colonne droite : Panneau structuré de traitement */}
-        <div className="rounded-xl border border-[#dbe5f3] bg-white">
+        <div className="rounded-xl border border-border bg-white">
           {!activeRequest ? (
             <div className="flex min-h-[460px] flex-col items-center justify-center p-8 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
                 <FileText className="h-6 w-6" />
               </div>
-              <p className="text-sm font-semibold text-[#0d0f17]">Aucune demande sélectionnée</p>
+              <p className="text-sm font-semibold text-foreground">Aucune demande sélectionnée</p>
               <p className="mt-1 max-w-sm text-xs text-slate-700">
                 Sélectionnez un dossier dans la liste de gauche pour consulter les informations de l'étudiant, contrôler la checklist et statuer.
               </p>
@@ -828,15 +836,15 @@ export function RequestsTable({
           ) : (
             <div className="divide-y divide-slate-200/70 dark:divide-border">
               {/* 1. En-tête du dossier */}
-              <div className="flex flex-col gap-4 bg-[#f4f7ff] p-5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex flex-col gap-4 bg-muted/40 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1554e9] text-sm font-bold text-white shadow-sm">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white shadow-sm">
                     {(activeRequest.student.firstName?.[0] || "E").toUpperCase()}
                     {(activeRequest.student.lastName?.[0] || "T").toUpperCase()}
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-sans text-xl font-bold text-[#0d0f17]">
+                      <h2 className="font-sans text-xl font-bold text-foreground">
                         {activeRequest.student.firstName} {activeRequest.student.lastName}
                       </h2>
                       <Badge
@@ -847,11 +855,11 @@ export function RequestsTable({
                       </Badge>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
-                      <span className="inline-flex items-center gap-1 font-medium text-[#0d0f17]">
+                      <span className="inline-flex items-center gap-1 font-medium text-foreground">
                         {isStage(activeRequest) ? (
-                          <Briefcase className="h-3.5 w-3.5 text-[#1554e9]" />
+                          <Briefcase className="h-3.5 w-3.5 text-blue-600" />
                         ) : (
-                          <FileText className="h-3.5 w-3.5 text-[#1554e9]" />
+                          <FileText className="h-3.5 w-3.5 text-blue-600" />
                         )}
                         {documentTypeLabels[activeRequest.documentType]}
                       </span>
@@ -864,21 +872,16 @@ export function RequestsTable({
                   </div>
                 </div>
 
-                <Badge variant="secondary" className="w-fit shrink-0 rounded-full px-3 py-1 text-xs">
-                  <Building2 className="mr-1.5 h-3.5 w-3.5" />
-                  {activeRequest.serviceName ||
-                    (isStage(activeRequest) ? "Service des Stages" : "Service Scolarité")}
-                </Badge>
               </div>
 
               <div className="space-y-6 p-5">
                 {/* 2. Section Informations de l'étudiant */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
                       <User className="h-4 w-4" />
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-[#0d0f17]">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
                       Dossier étudiant
                     </h3>
                   </div>
@@ -897,14 +900,14 @@ export function RequestsTable({
                 {/* 3. Section Détails spécifiques de la demande */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
                       {isStage(activeRequest) ? (
                         <Briefcase className="h-4 w-4" />
                       ) : (
                         <FileText className="h-4 w-4" />
                       )}
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-[#0d0f17]">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
                       {isStage(activeRequest)
                         ? "Informations de la convention de stage"
                         : "Détails du document demandé"}
@@ -922,14 +925,14 @@ export function RequestsTable({
                 </section>
 
                 {/* 4. Section Checklist de conformité */}
-                <section className="rounded-xl border border-[#dbe5f3] bg-[#f7f9ff] p-4">
+                <section className="rounded-xl border border-border bg-[#f7f9ff] p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
                         <FileCheck2 className="h-4 w-4" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-semibold text-[#0d0f17]">Checklist de conformité</h3>
+                        <h3 className="font-sans text-sm font-semibold text-foreground">Checklist de conformité</h3>
                         <p className="text-xs text-slate-700">
                           Contrôles automatiques du système et vérifications de l'agent
                         </p>
@@ -956,9 +959,9 @@ export function RequestsTable({
                           "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
                           item.checked
                             ? "border-emerald-200/80 bg-white dark:border-emerald-500/30 dark:bg-card"
-                            : "border-[#dbe5f3] bg-white",
+                            : "border-border bg-white",
                           item.source === "Agent" && !isReadOnly && processable
-                            ? "cursor-pointer hover:border-[#1554e9]/50"
+                            ? "cursor-pointer hover:border-blue-600/50"
                             : "cursor-default"
                         )}
                       >
@@ -975,7 +978,7 @@ export function RequestsTable({
                             )
                           }
                         />
-                        <span className="flex-1 text-xs font-medium text-[#0d0f17] sm:text-sm">
+                        <span className="flex-1 text-xs font-medium text-foreground sm:text-sm">
                           {item.label}
                         </span>
                         <Badge
@@ -988,18 +991,65 @@ export function RequestsTable({
                     ))}
                   </div>
 
-                  {activeRequest.status === "pending" && hasMissingCriteria && !isReadOnly && (
-                    <p className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-400">
-                      Complétez tous les critères avant de valider la demande.
+                  {activeRequest.status === "pending" && hasMissingCriteria && (
+                    <p className="mt-3 text-xs font-medium text-destructive">
+                      Erreur : certains critères de conformité ne sont pas validés par le système.
                     </p>
                   )}
                 </section>
+
+                <div className="-mt-6 flex flex-wrap items-center justify-end gap-2 border-0 pt-0">
+                  <Button
+                type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDownload(activeRequest, true)}
+                    className="gap-1.5"
+                  >
+                    <Eye className="h-4 w-4" />
+                    Aperçu PDF
+                  </Button>
+                  <Button
+                type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDownload(activeRequest)}
+                    className="gap-1.5"
+                  >
+                    <Download className="h-4 w-4" />
+                    Télécharger
+                  </Button>
+                  {!isReadOnly && activeRequest.status === "pending" && canProcessRequest(activeRequest) && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="success"
+                        size="sm"
+                        onClick={() => openDecision("accept", activeRequest)}
+                        className="gap-1.5"
+                      >
+                        <CheckCircle className="h-4 w-4" />
+                        Accepter
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => openDecision("reject", activeRequest)}
+                        className="gap-1.5"
+                      >
+                        <XCircle className="h-4 w-4" />
+                        Refuser
+                      </Button>
+                    </>
+                  )}
+                </div>
 
                 {/* 5. Motif associé au refus */}
                 {activeRequest.rejectionReason && (
                   <div className="rounded-xl border border-[#f2b9bf] bg-[#fde8ea] p-4 text-sm">
                     <p className="font-semibold text-destructive">Motif associé</p>
-                    <p className="mt-1 whitespace-pre-line text-[#0d0f17]">
+                    <p className="mt-1 whitespace-pre-line text-foreground">
                       {activeRequest.rejectionReason}
                     </p>
                   </div>
@@ -1008,10 +1058,10 @@ export function RequestsTable({
                 {/* 6. Chronologie de la demande */}
                 <section className="space-y-3 pt-1">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
                       <History className="h-4 w-4" />
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-[#0d0f17]">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
                       Chronologie de la demande
                     </h3>
                   </div>
@@ -1026,7 +1076,7 @@ export function RequestsTable({
                       Aucun événement consigné.
                     </p>
                   ) : (
-                    <div className="space-y-3 border-l-2 border-[#dbe5f3] pl-4">
+                    <div className="space-y-3 border-l-2 border-border pl-4">
                       {historyItems.map((item) => {
                         const deliveryFailed =
                           item.action === "ENVOI" && /échec|echec/i.test(item.comment || "");
@@ -1038,14 +1088,14 @@ export function RequestsTable({
                               "relative rounded-xl border p-3.5",
                               deliveryFailed
                                 ? "border-[#f2b9bf] bg-[#fde8ea]"
-                                : "border-[#dbe5f3] bg-[#f7f9ff]"
+                                : "border-border bg-[#f7f9ff]"
                             )}
                           >
                             <span
                               aria-hidden="true"
                               className={cn(
                                 "absolute -left-[25px] top-4 h-3 w-3 rounded-full border-2 border-background",
-                                deliveryFailed ? "bg-[#d22c3c]" : "bg-[#1554e9]"
+                                deliveryFailed ? "bg-[#d22c3c]" : "bg-blue-600"
                               )}
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1063,7 +1113,7 @@ export function RequestsTable({
                                 {formatSafeDate(item.date, "dd MMM yyyy 'à' HH:mm")}
                               </time>
                             </div>
-                            <p className="mt-2 text-sm text-[#0d0f17]">{item.comment || "—"}</p>
+                            <p className="mt-2 text-sm text-foreground">{item.comment || "—"}</p>
                             <p className="mt-1 text-xs text-slate-700">
                               {item.accountName || "Système"}
                             </p>
@@ -1078,7 +1128,7 @@ export function RequestsTable({
           )}
         </div>
       </div>
-
+      {actionDialogs}
     </>
   );
 }

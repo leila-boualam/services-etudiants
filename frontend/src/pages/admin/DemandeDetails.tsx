@@ -23,7 +23,7 @@ export default function AdminDemandeDetails() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-3xl font-bold text-foreground">
+            <h1 className="font-sans text-3xl font-bold text-foreground">
               Détail de la demande
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
