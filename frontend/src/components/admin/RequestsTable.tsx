@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import {
@@ -14,7 +15,6 @@ import {
   GraduationCap,
   History,
   Loader2,
-  Mail,
   Printer,
   ShieldAlert,
   User,
@@ -37,12 +37,13 @@ import { TablePagination } from "./TablePagination";
 import { usePagination } from "@/hooks/usePagination";
 import { DocumentRequest, RequestHistoryItem, documentTypeLabels, statusLabels } from "@/types";
 import { useApp } from "@/contexts/AppContext";
-import { downloadDocument, getRequestHistory, sendEmailToStudent } from "@/lib/api";
+import { getDocumentUrl, getRequestHistory } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 interface RequestsTableProps {
   requests: DocumentRequest[];
+  mode?: "split" | "list" | "detail";
   showActions?: boolean;
   enablePagination?: boolean;
   itemsPerPage?: number;
@@ -82,7 +83,6 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
     { id: "identity", label: "Identité et dossier étudiant vérifiés", source: "Auto", checked: true },
     { id: "fees", label: "Frais d'inscription réglés", source: "Auto", checked: request.student.fraisPayes !== false },
     { id: "results", label: "Résultats / situation pédagogique à jour", source: "Auto", checked: request.student.resultatsPublies !== false },
-    { id: "data", label: "Informations de la demande conformes", source: "Agent", checked: false },
   ];
   if (isStage(request)) {
     criteria.splice(
@@ -91,7 +91,20 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
       { id: "overlap", label: "Aucun chevauchement de stage détecté", source: "Auto", checked: request.hasOverlap !== true },
       { id: "duration", label: "Durée du stage conforme", source: "Auto", checked: request.stageDurationValid !== false }
     );
-    criteria.push({ id: "convention", label: "Convention et informations entreprise contrôlées", source: "Agent", checked: false });
+    const requiredStageFields = [
+      request.companyName,
+      request.companyAddress,
+      request.supervisorName,
+      request.supervisorEmail,
+      request.tutorName,
+      request.tutorFunction,
+    ];
+    criteria.push({
+      id: "convention",
+      label: "Informations de la convention de stage présentes",
+      source: "Auto",
+      checked: requiredStageFields.every((value) => Boolean(value?.trim())),
+    });
   } else {
     criteria.splice(2, 0, {
       id: "insurance",
@@ -116,6 +129,7 @@ function DetailItem({ label, value, mono = false }: { label: string; value: stri
 
 export function RequestsTable({
   requests,
+  mode = "split",
   showActions = true,
   enablePagination = false,
   itemsPerPage = 10,
@@ -123,14 +137,16 @@ export function RequestsTable({
 }: RequestsTableProps) {
   const { updateRequestStatus, currentAdmin } = useApp();
   const [selectedRequest, setSelectedRequest] = useState<DocumentRequest | null>(requests[0] ?? null);
-  const [criteria, setCriteria] = useState<Criterion[]>(() => (requests[0] ? criteriaFor(requests[0]) : []));
+  const [criteria, setCriteria] = useState<Criterion[]>(() =>
+    requests[0] ? criteriaFor(requests[0]) : [],
+  );
   const [historyItems, setHistoryItems] = useState<RequestHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [decision, setDecision] = useState<"accept" | "reject" | null>(null);
+  const [decisionRequest, setDecisionRequest] = useState<DocumentRequest | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [sendingEmail, setSendingEmail] = useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewRequest, setPreviewRequest] = useState<DocumentRequest | null>(null);
   const [previewName, setPreviewName] = useState("");
   const previewFrame = useRef<HTMLIFrameElement>(null);
 
@@ -142,7 +158,12 @@ export function RequestsTable({
   const isReadOnly = currentAdmin?.role === "ADMIN" || (!historyMode && !showActions);
   const hasMissingCriteria = criteria.some((item) => !item.checked);
   const checkedCount = criteria.filter((item) => item.checked).length;
-  const missingCriteria = criteria
+  const decisionCriteria = decisionRequest
+    ? decisionRequest.id === selectedRequest?.id
+      ? criteria
+      : criteriaFor(decisionRequest)
+    : [];
+  const decisionMissingCriteria = decisionCriteria
     .filter((item) => !item.checked)
     .map((item) => `- ${item.label}`)
     .join("\n");
@@ -168,18 +189,12 @@ export function RequestsTable({
       .finally(() => setIsLoadingHistory(false));
   }, [historyMode, selectedRequest]);
 
-  useEffect(() => {
-    return () => {
-      if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
-
   const activeRequest = selectedRequest;
-  const processable =
-    activeRequest &&
+  const canProcessRequest = (request: DocumentRequest) =>
     currentAdmin?.role === "AGENT" &&
-    ((currentAdmin.serviceCode === "CONVENTION_STAGE" && isStage(activeRequest)) ||
-      (currentAdmin.serviceCode === "SCOLARITE" && !isStage(activeRequest)));
+    ((currentAdmin.serviceCode === "CONVENTION_STAGE" && isStage(request)) ||
+      (currentAdmin.serviceCode === "SCOLARITE" && !isStage(request)));
+  const processable = activeRequest ? canProcessRequest(activeRequest) : false;
 
   const selectRequest = (request: DocumentRequest) => {
     setSelectedRequest(request);
@@ -195,67 +210,67 @@ export function RequestsTable({
     }
   };
 
-  const handleDownload = async (request: DocumentRequest, preview = false) => {
-    try {
-      const blob = await downloadDocument(request.id);
-      const url = window.URL.createObjectURL(blob);
-      const name = `document_${request.referenceNumber}.pdf`;
-      if (preview) {
-        if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-        setPreviewUrl(url);
-        setPreviewName(name);
-      } else {
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = name;
-        anchor.click();
-        window.URL.revokeObjectURL(url);
-        toast.success("Document téléchargé avec succès");
-      }
-    } catch {
-      toast.error("Erreur lors du téléchargement du document");
+  const handleDownload = (request: DocumentRequest, preview = false) => {
+    const name = `document_${request.referenceNumber}.pdf`;
+    if (preview) {
+      setPreviewRequest(request);
+      setPreviewName(name);
+      return;
     }
+
+    const anchor = document.createElement("a");
+    anchor.href = getDocumentUrl(request.id);
+    anchor.download = name;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    toast.success("Téléchargement du document lancé");
   };
 
-  const handleSendEmail = async (request: DocumentRequest) => {
-    if (!currentAdmin) return;
-    setSendingEmail(request.id);
-    try {
-      const result = await sendEmailToStudent(request.id, String(currentAdmin.id));
-      result.sent
-        ? toast.success(`Email envoyé à ${request.student.email}`)
-        : toast.warning(result.message);
-    } catch {
-      toast.error("Erreur lors de l'envoi de l'email");
-    } finally {
-      setSendingEmail(null);
-    }
-  };
-
-  const openDecision = (kind: "accept" | "reject") => {
-    if (!activeRequest || isReadOnly || !processable) return;
+  const openDecision = (kind: "accept" | "reject", request = activeRequest) => {
+    if (!request || isReadOnly || !canProcessRequest(request)) return;
+    const requestCriteria =
+      request.id === activeRequest?.id ? criteria : criteriaFor(request);
+    const missingRequestCriteria = requestCriteria
+      .filter((item) => !item.checked)
+      .map((item) => `- ${item.label}`)
+      .join("\n");
+    setDecisionRequest(request);
     setDecision(kind);
     setDecisionReason(
-      kind === "reject" && hasMissingCriteria ? `Critères manquants :\n${missingCriteria}` : ""
+      kind === "reject" && missingRequestCriteria
+        ? `Critères manquants :\n${missingRequestCriteria}`
+        : "",
     );
   };
 
   const confirmDecision = async () => {
-    if (!activeRequest || !decision || !currentAdmin) return;
+    if (!decisionRequest || !decision || !currentAdmin || !canProcessRequest(decisionRequest)) return;
     if (decision === "reject" && !decisionReason.trim()) {
       toast.error("Un motif est obligatoire.");
+      return;
+    }
+    const requestCriteria =
+      decisionRequest.id === activeRequest?.id ? criteria : criteriaFor(decisionRequest);
+    const missingRequestCriteria = requestCriteria
+      .filter((item) => !item.checked)
+      .map((item) => `- ${item.label}`)
+      .join("\n");
+    if (decision === "accept" && missingRequestCriteria) {
+      toast.error("Tous les contrôles requis doivent être validés avant d'accepter.");
       return;
     }
     setIsSubmitting(true);
     try {
       const status = decision === "accept" ? "accepted" : "rejected";
       const result = await updateRequestStatus(
-        activeRequest.id,
+        decisionRequest.id,
         status,
         String(currentAdmin.id),
         decisionReason.trim() || undefined
       );
-      await refreshHistory(activeRequest);
+      await refreshHistory(decisionRequest);
       if (result.emailSent) {
         toast.success(
           decision === "accept"
@@ -269,6 +284,7 @@ export function RequestsTable({
         );
       }
       setDecision(null);
+      setDecisionRequest(null);
       setDecisionReason("");
     } catch {
       toast.error("Impossible d'enregistrer cette décision.");
@@ -374,6 +390,116 @@ export function RequestsTable({
     ];
   }, [activeRequest]);
 
+  const actionDialogs = (
+    <>
+      <Dialog
+        open={!!decision}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDecision(null);
+            setDecisionRequest(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {decision === "accept" ? "Confirmer la validation" : "Confirmer le refus"}
+            </DialogTitle>
+            <DialogDescription>
+              {decision === "accept"
+                ? "La génération du PDF Template_X et l'envoi N2 seront déclenchés."
+                : "Le motif sera enregistré et une notification N3 sera envoyée à l'étudiant."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {decision === "reject" && (
+            <div className="space-y-2">
+              <Label htmlFor="decision-reason">Motif obligatoire</Label>
+              <Textarea
+                id="decision-reason"
+                value={decisionReason}
+                onChange={(event) => setDecisionReason(event.target.value)}
+                rows={5}
+                placeholder="Indiquez le motif..."
+              />
+            </div>
+          )}
+
+          {decision === "reject" && decisionMissingCriteria && (
+            <p className="whitespace-pre-line rounded-md bg-muted p-3 text-xs text-muted-foreground">
+              Les critères suivants manquent :{"\n"}
+              {decisionMissingCriteria}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDecision(null);
+                setDecisionRequest(null);
+              }}
+              disabled={isSubmitting}
+            >
+              Annuler
+            </Button>
+            <Button
+              variant={decision === "reject" ? "destructive" : "default"}
+              onClick={confirmDecision}
+              disabled={isSubmitting || (decision === "reject" && !decisionReason.trim())}
+              className="gap-1.5"
+            >
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+              Confirmer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!previewRequest}
+        onOpenChange={(open) => {
+          if (!open) setPreviewRequest(null);
+        }}
+      >
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>Aperçu PDF</DialogTitle>
+            <DialogDescription>{previewName}</DialogDescription>
+          </DialogHeader>
+          {previewRequest && (
+            <iframe
+              ref={previewFrame}
+              src={getDocumentUrl(previewRequest.id, true)}
+              title="Aperçu du document PDF"
+              className="h-[65vh] w-full rounded border"
+            />
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => previewFrame.current?.contentWindow?.print()}
+              className="gap-1.5"
+            >
+              <Printer className="h-4 w-4" />
+              Imprimer
+            </Button>
+            {previewRequest && (
+              <Button
+                onClick={() => handleDownload(previewRequest)}
+                className="gap-1.5"
+              >
+                <Download className="h-4 w-4" />
+                Télécharger
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+
   if (historyMode) {
     return (
       <div className="overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
@@ -440,6 +566,131 @@ export function RequestsTable({
     );
   }
 
+  if (mode === "list") {
+    return (
+      <>
+      <div className="overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-[#dbe5f3] bg-[#f4f7ff]">
+                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">Réf.</th>
+                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">Étudiant</th>
+                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">Document</th>
+                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">Date</th>
+                <th className="px-3 py-3 text-sm font-semibold text-[#1554e9]">État</th>
+                <th className="px-3 py-3 text-right text-sm font-semibold text-[#1554e9]">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {displayRequests.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-800">
+                    Aucune demande trouvée
+                  </td>
+                </tr>
+              ) : (
+                displayRequests.map((request) => (
+                  <tr key={request.id} className="border-b border-[#dbe5f3] last:border-b-0">
+                    <td className="whitespace-nowrap px-3 py-3 align-middle font-mono text-sm font-semibold text-[#0d0f17]">
+                      {request.referenceNumber}
+                    </td>
+                    <td className="px-3 py-3 align-middle text-sm font-medium text-[#0d0f17]">
+                      {request.student.firstName} {request.student.lastName}
+                    </td>
+                    <td className="px-3 py-3 align-middle text-sm text-[#0d0f17]">
+                      {documentTypeLabels[request.documentType]}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 align-middle text-sm text-[#0d0f17]">
+                      {formatSafeDate(request.createdAt, "dd/MM/yyyy")}
+                    </td>
+                    <td className="px-3 py-3 align-middle">
+                      <Badge
+                        variant="outline"
+                        className={cn("rounded-full px-3 py-1 text-xs font-semibold", statusColors[request.status])}
+                      >
+                        {statusLabels[request.status]}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-3 align-middle">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button asChild variant="outline" size="sm" className="gap-1.5">
+                          <Link to={`/admin/demandes/${request.id}`}>
+                            <FileText className="h-4 w-4" />
+                            Voir dossier
+                          </Link>
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => handleDownload(request, true)}
+                        >
+                          <Eye className="h-4 w-4" />
+                          Aperçu PDF
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDownload(request)}
+                          className="gap-1.5"
+                        >
+                          <Download className="h-4 w-4" />
+                          Télécharger
+                        </Button>
+                        {!isReadOnly && canProcessRequest(request) && (
+                          <>
+                            <Button
+                              variant="success"
+                              size="sm"
+                              onClick={() => openDecision("accept", request)}
+                              disabled={criteriaFor(request).some((item) => !item.checked)}
+                              className="gap-1.5"
+                            >
+                              <CheckCircle className="h-4 w-4" />
+                              Accepter
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => openDecision("reject", request)}
+                              className="gap-1.5"
+                            >
+                              <XCircle className="h-4 w-4" />
+                              Refuser
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        {enablePagination && pagination.totalPages > 1 && (
+          <div className="border-t border-[#dbe5f3] px-3 pb-3 pt-1">
+            <TablePagination
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              onPageChange={pagination.goToPage}
+              onPrevious={pagination.previousPage}
+              onNext={pagination.nextPage}
+              canGoPrevious={pagination.canGoPrevious}
+              canGoNext={pagination.canGoNext}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              totalItems={pagination.totalItems}
+            />
+          </div>
+        )}
+      </div>
+      {actionDialogs}
+      </>
+    );
+  }
+
   return (
     <>
       {currentAdmin?.role === "ADMIN" && (
@@ -451,8 +702,9 @@ export function RequestsTable({
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(300px,35%)_1fr]">
+      <div className={cn("grid gap-5", mode === "detail" ? "grid-cols-1" : "xl:grid-cols-[minmax(300px,35%)_1fr]")}>
         {/* Colonne gauche : Liste structurée des demandes */}
+        {mode !== "detail" && (
         <div className="flex flex-col overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
           <div className="flex items-center justify-between border-b border-[#dbe5f3] bg-[#f4f7ff] px-4 py-3">
             <div>
@@ -559,6 +811,7 @@ export function RequestsTable({
             </div>
           )}
         </div>
+        )}
 
         {/* Colonne droite : Panneau structuré de traitement */}
         <div className="rounded-xl border border-[#dbe5f3] bg-white">
@@ -752,83 +1005,7 @@ export function RequestsTable({
                   </div>
                 )}
 
-                {/* 6. Barre structurée Décision & Document PDF */}
-                <section className="flex flex-col gap-3 rounded-xl border border-[#dbe5f3] bg-[#f7f9ff] p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!isReadOnly && processable ? (
-                      <>
-                        {activeRequest.status === "pending" && (
-                          <>
-                            <Button
-                              variant="success"
-                              className="gap-1.5 bg-[#dff4e8] text-[#138a5b] shadow-none hover:bg-[#ccebd9]"
-                              disabled={hasMissingCriteria}
-                              onClick={() => openDecision("accept")}
-                            >
-                              <CheckCircle className="h-4 w-4" />
-                              Valider
-                            </Button>
-                            <Button
-                              variant="outline"
-                              className="gap-1.5 border-[#d22c3c] bg-white text-[#d22c3c] shadow-none hover:bg-[#fde8ea]"
-                              onClick={() => openDecision("reject")}
-                            >
-                              <XCircle className="h-4 w-4" />
-                              Refuser
-                            </Button>
-                          </>
-                        )}
-                      </>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                        <ShieldAlert className="h-4 w-4" />
-                        {currentAdmin?.role === "ADMIN"
-                          ? "Consultation seule (supervision)"
-                          : "Mode consultation"}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(activeRequest.status === "pending" ||
-                      activeRequest.status === "accepted") && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDownload(activeRequest, true)}
-                          className="gap-1.5 border-[#1554e9] bg-white text-[#1554e9] shadow-none hover:bg-[#eff5ff]"
-                        >
-                          <Eye className="h-4 w-4" />
-                          Aperçu PDF
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDownload(activeRequest)}
-                          className="gap-1.5 border border-[#1554e9] bg-[#1554e9] text-white shadow-none hover:bg-[#0f47cf]"
-                        >
-                          <Download className="h-4 w-4" />
-                          Télécharger
-                        </Button>
-                      </>
-                    )}
-                    {activeRequest.status === "accepted" && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={sendingEmail === activeRequest.id}
-                        onClick={() => handleSendEmail(activeRequest)}
-                        className="gap-1.5"
-                      >
-                        <Mail className="h-4 w-4" />
-                        {sendingEmail === activeRequest.id ? "Envoi..." : "Relancer l'e-mail"}
-                      </Button>
-                    )}
-                  </div>
-                </section>
-
-                {/* 7. Chronologie de la demande */}
+                {/* 6. Chronologie de la demande */}
                 <section className="space-y-3 pt-1">
                   <div className="flex items-center gap-2">
                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
@@ -902,111 +1079,6 @@ export function RequestsTable({
         </div>
       </div>
 
-      {/* Dialog de confirmation de décision */}
-      <Dialog open={!!decision} onOpenChange={(open) => !open && setDecision(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {decision === "accept"
-                ? "Confirmer la validation"
-                : "Confirmer le refus"}
-            </DialogTitle>
-            <DialogDescription>
-              {decision === "accept"
-                ? "La génération du PDF Template_X et l'envoi N2 seront déclenchés."
-                : "Le motif sera enregistré et une notification N3 sera envoyée à l'étudiant."}
-            </DialogDescription>
-          </DialogHeader>
-
-          {decision === "reject" && (
-            <div className="space-y-2">
-              <Label htmlFor="decision-reason">Motif obligatoire</Label>
-              <Textarea
-                id="decision-reason"
-                value={decisionReason}
-                onChange={(event) => setDecisionReason(event.target.value)}
-                rows={5}
-                placeholder="Indiquez le motif..."
-              />
-            </div>
-          )}
-
-          {decision === "reject" && hasMissingCriteria && (
-            <p className="whitespace-pre-line rounded-md bg-muted p-3 text-xs text-muted-foreground">
-              Les critères suivants manquent :{"\n"}
-              {missingCriteria}
-            </p>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDecision(null)} disabled={isSubmitting}>
-              Annuler
-            </Button>
-            <Button
-              variant={decision === "reject" ? "destructive" : "default"}
-              onClick={confirmDecision}
-              disabled={
-                isSubmitting ||
-                (decision === "reject" && !decisionReason.trim())
-              }
-              className="gap-1.5"
-            >
-              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
-              Confirmer
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog d'aperçu PDF */}
-      <Dialog
-        open={!!previewUrl}
-        onOpenChange={(open) => {
-          if (!open) {
-            if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-            setPreviewUrl(null);
-          }
-        }}
-      >
-        <DialogContent className="max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>Aperçu PDF</DialogTitle>
-            <DialogDescription>{previewName}</DialogDescription>
-          </DialogHeader>
-          {previewUrl && (
-            <iframe
-              ref={previewFrame}
-              src={previewUrl}
-              title="Aperçu du document PDF"
-              className="h-[65vh] w-full rounded border"
-            />
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => previewFrame.current?.contentWindow?.print()}
-              className="gap-1.5"
-            >
-              <Printer className="h-4 w-4" />
-              Imprimer
-            </Button>
-            {previewUrl && (
-              <Button
-                onClick={() => {
-                  const anchor = document.createElement("a");
-                  anchor.href = previewUrl;
-                  anchor.download = previewName;
-                  anchor.click();
-                }}
-                className="gap-1.5"
-              >
-                <Download className="h-4 w-4" />
-                Télécharger
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

@@ -15,6 +15,7 @@ import RequestTracking from "./pages/RequestTracking";
 import AdminLogin from "./pages/admin/Login";
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminDemandes from "./pages/admin/Demandes";
+import AdminDemandeDetails from "./pages/admin/DemandeDetails";
 import AdminHistorique from "./pages/admin/Historique";
 import AdminReclamations from "./pages/admin/Reclamations";
 import NotFound from "./pages/NotFound";
@@ -43,6 +44,14 @@ const App = () => (
                 element={
                   <ProtectedRoute>
                     <AdminDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/demandes/:id"
+                element={
+                  <ProtectedRoute>
+                    <AdminDemandeDetails />
                   </ProtectedRoute>
                 }
               />
