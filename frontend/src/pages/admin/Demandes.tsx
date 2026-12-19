@@ -75,29 +75,6 @@ export default function AdminDemandes() {
   const effectiveActiveTab =
     activeTab !== "all" && !availableDocumentTypes.includes(activeTab) ? "all" : activeTab;
 
-  // En-tête contextualisé par acteur
-  const roleContext = useMemo(() => {
-    if (isAdmin) {
-      return {
-        title: "Supervision des demandes",
-        subtitle: "Vue globale en lecture seule des services Scolarité et Stages.",
-        badge: "Superviseur",
-      };
-    }
-    if (isStageService) {
-      return {
-        title: "Demandes — Service des Stages",
-        subtitle: "Instruction et validation des conventions de stage : Initiation, Technique, PFA et PFE.",
-        badge: "Service des Stages",
-      };
-    }
-    return {
-      title: "Demandes — Service Scolarité",
-      subtitle: "Instruction et validation des attestations et des relevés de notes.",
-      badge: "Service Scolarité",
-    };
-  }, [isAdmin, isStageService]);
-
   // La file des demandes ne contient que les dossiers qui restent à traiter.
   const scopedDocumentRequests = useMemo(
     () =>
@@ -154,24 +131,7 @@ export default function AdminDemandes() {
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        {/* En-tête contextualisé par acteur */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-display text-3xl font-bold text-foreground">
-                {roleContext.title}
-              </h1>
-              <Badge variant="secondary" className="rounded-full px-3 py-0.5 text-xs font-semibold">
-                {roleContext.badge}
-              </Badge>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground sm:text-base">
-              {roleContext.subtitle}
-            </p>
-          </div>
-        </div>
-
+      <div className="-mt-6 space-y-6">
         {/* Sélecteur de service pour l'administrateur (supervision) */}
         {isAdmin && (
           <div className="space-y-2">
@@ -230,23 +190,23 @@ export default function AdminDemandes() {
         )}
 
         {/* Conteneur principal structuré */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-[0_8px_30px_rgb(15,41,74,0.06)] dark:border-border dark:bg-card">
+        <div className="overflow-hidden bg-transparent">
           {/* Barre d'outils supérieure */}
-          <div className="flex flex-col gap-4 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-4 py-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0f294a] text-white shadow-sm">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm">
                 <FileText className="h-4 w-4" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-sans text-lg font-bold tracking-tight text-[#0f294a] dark:text-foreground">
+                  <h2 className="font-sans text-lg font-bold tracking-tight text-foreground dark:text-foreground">
                     {effectiveActiveTab === "all"
                       ? "File des demandes"
                       : documentTypeLabels[effectiveActiveTab]}
                   </h2>
                   <Badge
                     variant="secondary"
-                    className="rounded-full bg-[#edf3fc] px-2.5 py-0.5 text-xs font-semibold text-[#1e40af] tabular-nums dark:bg-primary/15 dark:text-primary"
+                    className="rounded-full bg-blue-600/10 px-2.5 py-0.5 text-xs font-semibold text-blue-600 tabular-nums dark:bg-primary/15 dark:text-primary"
                   >
                     {filteredRequests.length}
                   </Badge>
@@ -289,7 +249,7 @@ export default function AdminDemandes() {
           </div>
 
           {/* Barre de segmentation par type de document ou type de stage */}
-          <div className="flex flex-wrap items-center gap-2 border-y border-slate-200/70 bg-[#f6f9fe] px-6 py-3 dark:border-border dark:bg-muted/30">
+          <div className="flex flex-wrap items-center gap-2 border-y border-slate-200/70 bg-muted/40 py-3 dark:border-border dark:bg-muted/30">
             {availableDocumentTypes.length > 1 ? (
               <>
                 <button
@@ -301,7 +261,7 @@ export default function AdminDemandes() {
                   className={cn(
                     "inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
                     effectiveActiveTab === "all"
-                      ? "border-[#0f294a] bg-[#0f294a] text-white shadow-sm dark:border-primary dark:bg-primary dark:text-primary-foreground"
+                      ? "border-blue-600 bg-blue-600 text-white shadow-sm dark:border-primary dark:bg-primary dark:text-primary-foreground"
                       : "border-slate-200/80 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:text-foreground"
                   )}
                 >
@@ -333,7 +293,7 @@ export default function AdminDemandes() {
                       className={cn(
                         "inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
                         active
-                          ? "border-[#0f294a] bg-[#0f294a] text-white shadow-sm dark:border-primary dark:bg-primary dark:text-primary-foreground"
+                          ? "border-blue-600 bg-blue-600 text-white shadow-sm dark:border-primary dark:bg-primary dark:text-primary-foreground"
                           : "border-slate-200/80 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:text-foreground"
                       )}
                     >
@@ -364,7 +324,7 @@ export default function AdminDemandes() {
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
                     stageTypeFilter === "all"
-                      ? "border-[#0f294a] bg-[#0f294a] text-white shadow-sm dark:border-primary dark:bg-primary dark:text-primary-foreground"
+                      ? "border-blue-600 bg-blue-600 text-white shadow-sm dark:border-primary dark:bg-primary dark:text-primary-foreground"
                       : "border-slate-200/80 bg-white text-slate-600 hover:border-slate-300 dark:border-border dark:bg-card dark:text-muted-foreground"
                   )}
                 >
@@ -391,7 +351,7 @@ export default function AdminDemandes() {
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
                         active
-                          ? "border-[#0f294a] bg-[#0f294a] text-white shadow-sm dark:border-primary dark:bg-primary dark:text-primary-foreground"
+                          ? "border-blue-600 bg-blue-600 text-white shadow-sm dark:border-primary dark:bg-primary dark:text-primary-foreground"
                           : "border-slate-200/80 bg-white text-slate-600 hover:border-slate-300 dark:border-border dark:bg-card dark:text-muted-foreground"
                       )}
                     >
@@ -414,7 +374,7 @@ export default function AdminDemandes() {
           </div>
 
           {/* Espace maître-détail de traitement */}
-          <div className="p-4 sm:p-6">
+          <div>
             <RequestsTable
               requests={filteredRequests}
               mode="list"

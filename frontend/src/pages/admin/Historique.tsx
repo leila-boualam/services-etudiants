@@ -3,10 +3,6 @@ import { useApp } from "@/contexts/AppContext";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { RequestsTable } from "@/components/admin/RequestsTable";
 import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -68,15 +64,13 @@ export default function AdminHistorique() {
     <AdminLayout>
       <div className="space-y-5">
         {/* Filters */}
-        <Card className="border-[#dbe5f3] bg-white shadow-sm">
-          <CardContent className="p-5">
-            <div className="flex flex-wrap gap-4">
+        <div className="flex flex-wrap gap-4">
               <div className="w-full sm:w-[240px]">
                 <Select
                   value={documentTypeFilter}
                   onValueChange={setDocumentTypeFilter}
                 >
-                  <SelectTrigger className="border-[#dbe5f3] bg-white text-black">
+                  <SelectTrigger className="border-border bg-card">
                     <SelectValue placeholder="Tous les documents" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover z-50">
@@ -92,7 +86,7 @@ export default function AdminHistorique() {
 
               <div className="w-full sm:w-[200px]">
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="border-[#dbe5f3] bg-white text-black">
+                  <SelectTrigger className="border-border bg-card">
                     <SelectValue placeholder="Tous les états" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover z-50">
@@ -106,23 +100,16 @@ export default function AdminHistorique() {
                   </SelectContent>
                 </Select>
               </div>
-
-            </div>
-          </CardContent>
-        </Card>
+        </div>
 
         {/* Results */}
-        <Card className="border-[#dbe5f3] bg-white shadow-sm">
-          <CardContent>
-            <RequestsTable
-              requests={filteredRequests}
-              showActions={false}
-              historyMode={true}
-              enablePagination={true}
-              itemsPerPage={10}
-            />
-          </CardContent>
-        </Card>
+        <RequestsTable
+          requests={filteredRequests}
+          showActions={false}
+          historyMode={true}
+          enablePagination={true}
+          itemsPerPage={10}
+        />
       </div>
     </AdminLayout>
   );
