@@ -220,14 +220,10 @@ export async function getRequests(service?: string): Promise<DocumentRequest[]> 
 
 export async function updateRequestStatus(
   id: string, 
-  status: "accepted" | "rejected" | "pending", 
+  status: "accepted" | "rejected", 
   adminId?: string, 
   rejectionReason?: string
 ) {
-  if (status === "pending" && !rejectionReason?.trim()) {
-    throw new Error("Le motif de réouverture est obligatoire.");
-  }
-
   return fetchJson<{
     ok: boolean;
     emailSent: boolean | null;

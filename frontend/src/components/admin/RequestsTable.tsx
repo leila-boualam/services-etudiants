@@ -16,7 +16,6 @@ import {
   Loader2,
   Mail,
   Printer,
-  RotateCcw,
   ShieldAlert,
   User,
   XCircle,
@@ -127,7 +126,7 @@ export function RequestsTable({
   const [criteria, setCriteria] = useState<Criterion[]>(() => (requests[0] ? criteriaFor(requests[0]) : []));
   const [historyItems, setHistoryItems] = useState<RequestHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [decision, setDecision] = useState<"accept" | "reject" | "reopen" | null>(null);
+  const [decision, setDecision] = useState<"accept" | "reject" | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sendingEmail, setSendingEmail] = useState<string | null>(null);
@@ -233,7 +232,7 @@ export function RequestsTable({
     }
   };
 
-  const openDecision = (kind: "accept" | "reject" | "reopen") => {
+  const openDecision = (kind: "accept" | "reject") => {
     if (!activeRequest || isReadOnly || !processable) return;
     setDecision(kind);
     setDecisionReason(
@@ -243,14 +242,13 @@ export function RequestsTable({
 
   const confirmDecision = async () => {
     if (!activeRequest || !decision || !currentAdmin) return;
-    if ((decision === "reject" || decision === "reopen") && !decisionReason.trim()) {
+    if (decision === "reject" && !decisionReason.trim()) {
       toast.error("Un motif est obligatoire.");
       return;
     }
     setIsSubmitting(true);
     try {
-      const status =
-        decision === "accept" ? "accepted" : decision === "reject" ? "rejected" : "pending";
+      const status = decision === "accept" ? "accepted" : "rejected";
       const result = await updateRequestStatus(
         activeRequest.id,
         status,
@@ -258,21 +256,17 @@ export function RequestsTable({
         decisionReason.trim() || undefined
       );
       await refreshHistory(activeRequest);
-      if (decision === "accept" || decision === "reject") {
-        if (result.emailSent) {
-          toast.success(
-            decision === "accept"
-              ? "Demande validée : PDF généré et e-mail envoyé."
-              : "Demande refusée : notification envoyée."
-          );
-        } else {
-          toast.warning(
-            result.emailMessage ||
-              "La décision est enregistrée, mais l’e-mail n’a pas pu être envoyé."
-          );
-        }
+      if (result.emailSent) {
+        toast.success(
+          decision === "accept"
+            ? "Demande validée : PDF généré et e-mail envoyé."
+            : "Demande refusée : notification envoyée."
+        );
       } else {
-        toast.success("Demande réouverte.");
+        toast.warning(
+          result.emailMessage ||
+            "La décision est enregistrée, mais l’e-mail n’a pas pu être envoyé."
+        );
       }
       setDecision(null);
       setDecisionReason("");
@@ -748,7 +742,7 @@ export function RequestsTable({
                   )}
                 </section>
 
-                {/* 5. Motif associé (si refus ou réouverture) */}
+                {/* 5. Motif associé au refus */}
                 {activeRequest.rejectionReason && (
                   <div className="rounded-xl border border-[#f2b9bf] bg-[#fde8ea] p-4 text-sm">
                     <p className="font-semibold text-destructive">Motif associé</p>
@@ -783,17 +777,6 @@ export function RequestsTable({
                               Refuser
                             </Button>
                           </>
-                        )}
-                        {(activeRequest.status === "accepted" ||
-                          activeRequest.status === "rejected") && (
-                          <Button
-                            variant="outline"
-                            onClick={() => openDecision("reopen")}
-                            className="gap-1.5 border-[#1554e9] bg-white text-[#1554e9] shadow-none hover:bg-[#eff5ff]"
-                          >
-                            <RotateCcw className="h-4 w-4" />
-                            Réouvrir (motivé)
-                          </Button>
                         )}
                       </>
                     ) : (
@@ -926,20 +909,16 @@ export function RequestsTable({
             <DialogTitle>
               {decision === "accept"
                 ? "Confirmer la validation"
-                : decision === "reject"
-                ? "Confirmer le refus"
-                : "Réouvrir la demande"}
+                : "Confirmer le refus"}
             </DialogTitle>
             <DialogDescription>
               {decision === "accept"
                 ? "La génération du PDF Template_X et l'envoi N2 seront déclenchés."
-                : decision === "reject"
-                ? "Le motif sera enregistré et une notification N3 sera envoyée à l'étudiant."
-                : "La demande repassera en attente et le motif sera journalisé."}
+                : "Le motif sera enregistré et une notification N3 sera envoyée à l'étudiant."}
             </DialogDescription>
           </DialogHeader>
 
-          {(decision === "reject" || decision === "reopen") && (
+          {decision === "reject" && (
             <div className="space-y-2">
               <Label htmlFor="decision-reason">Motif obligatoire</Label>
               <Textarea
@@ -968,7 +947,7 @@ export function RequestsTable({
               onClick={confirmDecision}
               disabled={
                 isSubmitting ||
-                ((decision === "reject" || decision === "reopen") && !decisionReason.trim())
+                (decision === "reject" && !decisionReason.trim())
               }
               className="gap-1.5"
             >
