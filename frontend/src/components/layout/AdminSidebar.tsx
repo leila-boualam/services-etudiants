@@ -70,7 +70,7 @@ export function AdminSidebar({
     <TooltipProvider delayDuration={150}>
       <aside
         className={cn(
-          "fixed left-0 top-0 z-40 h-screen border-r border-border bg-white transition-all duration-300 ease-in-out",
+          "fixed left-0 top-0 z-40 h-screen border-r border-border bg-background transition-all duration-300 ease-in-out",
           isCollapsed ? "w-20" : "w-72",
         )}
       >
@@ -86,7 +86,7 @@ export function AdminSidebar({
                     ? "Étendre la barre latérale"
                     : "Réduire la barre latérale"
                 }
-                className="absolute -right-3.5 top-5 z-50 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-white text-foreground shadow-md transition-all hover:scale-105 hover:bg-muted"
+                className="absolute -right-3.5 top-5 z-50 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-md transition-all hover:scale-105 hover:bg-muted"
               >
                 {isCollapsed ? (
                   <ChevronRight className="h-4 w-4" />
@@ -105,7 +105,7 @@ export function AdminSidebar({
           {/* En-tête */}
           <div
             className={cn(
-              "flex h-16 shrink-0 items-center border-b border-border bg-white transition-all duration-300",
+              "flex h-16 shrink-0 items-center border-b border-border bg-background transition-all duration-300",
               isCollapsed ? "justify-center px-3" : "gap-3 px-4",
             )}
           >
@@ -173,7 +173,7 @@ export function AdminSidebar({
           {/* Pied de sidebar */}
           <div
             className={cn(
-              "border-t border-border bg-white",
+              "border-t border-border bg-background",
               isCollapsed ? "p-2.5" : "p-4",
             )}
           >
@@ -237,7 +237,7 @@ export function AdminSidebar({
                   <Button
                     variant="outline"
                     size="icon"
-                    className="w-full rounded-full border-border bg-white text-destructive hover:bg-rose-50 hover:text-destructive"
+                    className="w-full rounded-full border-border bg-card text-destructive hover:bg-destructive/10 hover:text-destructive"
                     onClick={handleLogout}
                     aria-label="Déconnexion"
                   >
@@ -249,7 +249,7 @@ export function AdminSidebar({
             ) : (
               <Button
                 variant="outline"
-                className="w-full gap-2 rounded-full border-border bg-white text-destructive hover:bg-rose-50 hover:text-destructive"
+                className="w-full gap-2 rounded-full border-border bg-card text-destructive hover:bg-destructive/10 hover:text-destructive"
                 onClick={handleLogout}
               >
                 <LogOut className="h-4 w-4" />
