@@ -233,19 +233,19 @@ const Index = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-background">
-      <section className="relative isolate overflow-hidden bg-[#0d0f17] py-12 text-white sm:py-16 lg:min-h-[calc(100vh-4rem)] lg:py-12">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.08] [background-image:radial-gradient(#9fb9ff_1px,transparent_1px)] [background-size:28px_28px]" />
+    <div className="min-h-screen bg-white text-slate-900 dark:bg-background dark:text-foreground">
+      <section className="relative isolate overflow-hidden bg-white py-12 text-slate-900 sm:py-16 dark:bg-[#0d0f17] dark:text-white lg:min-h-[calc(100vh-4rem)] lg:py-12">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.08] [background-image:radial-gradient(#1554e9_1px,transparent_1px)] [background-size:28px_28px] dark:[background-image:radial-gradient(#9fb9ff_1px,transparent_1px)]" />
         <div className="container relative grid items-center gap-8 lg:min-h-[calc(100vh-6rem)] lg:grid-cols-[1fr_1.05fr] lg:gap-4">
           <div className="z-10 max-w-2xl py-4 sm:py-8 lg:py-12">
-            <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-400/30 bg-blue-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-200 sm:text-sm">
+            <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-600/30 bg-blue-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-700 sm:text-sm dark:border-blue-400/30 dark:text-blue-200">
               Espace étudiant · ENSA Tétouan
             </p>
-            <h1 className="max-w-2xl font-sans text-4xl font-bold leading-[1.1] tracking-tight text-white sm:text-5xl lg:text-6xl">
+            <h1 className="max-w-2xl font-sans text-4xl font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl dark:text-white lg:text-6xl">
               Vos documents administratifs,{" "}
               <span className="text-blue-400">sans faire la queue</span>
             </h1>
-            <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
+            <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 sm:text-lg sm:leading-8 dark:text-slate-300">
               Demandez une attestation de scolarité, une attestation de réussite,
               un relevé de notes ou une convention de stage, puis suivez votre
               demande jusqu’à sa réception.
@@ -261,7 +261,7 @@ const Index = () => {
               <Button
                 asChild
                 variant="outline"
-                className="h-12 rounded-full border-2 border-blue-600 bg-transparent px-7 text-base font-semibold text-blue-300 hover:bg-blue-600/10 hover:text-white"
+                className="h-12 rounded-full border-2 border-blue-600 bg-transparent px-7 text-base font-semibold text-blue-700 hover:bg-blue-600/10 hover:text-blue-800 dark:text-blue-300 dark:hover:text-white"
               >
                 <Link to="/suivi">Suivre ma demande</Link>
               </Button>
@@ -271,7 +271,7 @@ const Index = () => {
         </div>
       </section>
 
-      <section id="demandes" className="scroll-mt-20 bg-background py-12 sm:py-16">
+      <section id="demandes" className="scroll-mt-20 bg-white py-12 sm:py-16 dark:bg-background">
         <div className="container">
           <div className="mb-6 flex items-center gap-3">
             <h2 className="font-sans text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
@@ -334,7 +334,7 @@ const Index = () => {
         </SheetContent>
       </Sheet>
 
-      <footer className="border-t border-border bg-background py-7">
+      <footer className="border-t border-border bg-white py-7 dark:bg-background">
         <div className="container text-center">
           <p className="text-sm text-muted-foreground">
             © 2026 Espace Étudiant · Portail des documents scolaires
