@@ -97,8 +97,7 @@ export interface RequestHistoryItem {
     | "VALIDATION"
     | "REFUS"
     | "GENERATION"
-    | "ENVOI"
-    | "REOUVERTURE";
+    | "ENVOI";
   comment?: string;
   date: string;
 }

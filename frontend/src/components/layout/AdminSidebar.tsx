@@ -70,11 +70,11 @@ export function AdminSidebar({
     <TooltipProvider delayDuration={150}>
       <aside
         className={cn(
-          "fixed left-0 top-0 z-40 h-screen border-r border-[#cde0f4] bg-gradient-to-b from-[#e4effb] via-[#f4f8fe] to-white transition-all duration-300 ease-in-out dark:border-border dark:from-card dark:via-card dark:to-background",
+          "fixed left-0 top-0 z-40 h-screen border-r border-border bg-white transition-all duration-300 ease-in-out",
           isCollapsed ? "w-20" : "w-72",
         )}
       >
-        {/* Expand / Collapse toggle button */}
+        {/* Bouton réduire / étendre */}
         {onToggleCollapse && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -86,7 +86,7 @@ export function AdminSidebar({
                     ? "Étendre la barre latérale"
                     : "Réduire la barre latérale"
                 }
-                className="absolute -right-3.5 top-5 z-50 flex h-7 w-7 items-center justify-center rounded-full border border-[#c3d9f0] bg-white text-[#0e3c62] shadow-md transition-all hover:scale-105 hover:bg-[#edf4fc] dark:border-border dark:bg-card dark:text-foreground"
+                className="absolute -right-3.5 top-5 z-50 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-white text-foreground shadow-md transition-all hover:scale-105 hover:bg-muted"
               >
                 {isCollapsed ? (
                   <ChevronRight className="h-4 w-4" />
@@ -102,14 +102,14 @@ export function AdminSidebar({
         )}
 
         <div className="flex h-full flex-col">
-          {/* Header: site blue gradient + white logo badge */}
+          {/* En-tête */}
           <div
             className={cn(
-              "flex h-16 shrink-0 items-center bg-gradient-to-r from-[#062946] via-[#0e3c62] to-[#1e5a8d] text-white shadow-sm transition-all duration-300",
+              "flex h-16 shrink-0 items-center border-b border-border bg-white transition-all duration-300",
               isCollapsed ? "justify-center px-3" : "gap-3 px-4",
             )}
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-sm">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-transparent">
               <img
                 src={logo}
                 alt="ENSA Tétouan"
@@ -118,10 +118,10 @@ export function AdminSidebar({
             </div>
             {!isCollapsed && (
               <div className="min-w-0 flex flex-col">
-                <span className="truncate font-display text-sm font-semibold text-white">
+                <span className="truncate font-sans text-sm font-bold text-foreground">
                   Services Étudiants
                 </span>
-                <span className="truncate text-xs text-[#c7e2f7]">
+                <span className="truncate text-[10px] font-semibold tracking-[0.16em] text-blue-600">
                   ENSA Tétouan
                 </span>
               </div>
@@ -143,11 +143,11 @@ export function AdminSidebar({
                   key={item.path}
                   to={item.path}
                   className={cn(
-                    "flex items-center rounded-xl py-2.5 text-sm font-medium transition-all duration-200",
-                    isCollapsed ? "justify-center px-2" : "gap-3 px-3.5",
+                    "flex items-center rounded-full py-2.5 text-sm font-semibold transition-colors duration-200",
+                    isCollapsed ? "justify-center px-2" : "gap-3 px-4",
                     isActive
-                      ? "bg-gradient-to-r from-[#0e3c62] to-[#216196] text-white shadow-md shadow-[#0e3c62]/20"
-                      : "text-[#163a5c]/80 hover:bg-white/80 hover:text-[#0e3c62] hover:shadow-sm dark:text-muted-foreground dark:hover:bg-muted dark:hover:text-foreground",
+                      ? "bg-blue-600 text-white shadow-md"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
                   <Icon className="h-5 w-5 shrink-0" />
@@ -170,10 +170,10 @@ export function AdminSidebar({
             })}
           </nav>
 
-          {/* Footer */}
+          {/* Pied de sidebar */}
           <div
             className={cn(
-              "border-t border-[#d3e3f4] bg-white/60 dark:border-border dark:bg-card/40",
+              "border-t border-border bg-white",
               isCollapsed ? "p-2.5" : "p-4",
             )}
           >
@@ -181,7 +181,7 @@ export function AdminSidebar({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div className="mb-2.5 flex justify-center">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#cde0f4] bg-white text-[#0e3c62] shadow-sm dark:border-border dark:bg-muted dark:text-foreground">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-muted text-blue-600">
                       <Building2 className="h-5 w-5" />
                     </div>
                   </div>
@@ -197,17 +197,17 @@ export function AdminSidebar({
                 </TooltipContent>
               </Tooltip>
             ) : (
-              <div className="mb-3 space-y-2 rounded-xl border border-[#cde0f4] bg-white/95 p-3.5 shadow-sm dark:border-border dark:bg-muted/60">
+              <div className="mb-3 space-y-2 rounded-2xl border border-border bg-muted/40 p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4b6f93] dark:text-muted-foreground">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     Acteur
                   </p>
                   <Badge
                     className={cn(
-                      "border-0 px-2.5 py-0.5 text-[10px] font-semibold text-white",
+                      "rounded-full border-0 px-2.5 py-0.5 text-[10px] font-semibold",
                       currentAdmin?.role === "ADMIN"
-                        ? "bg-[#0e3c62] hover:bg-[#0e3c62]"
-                        : "bg-[#2a6ca3] hover:bg-[#2a6ca3]",
+                        ? "bg-blue-600 text-white hover:bg-blue-600"
+                        : "bg-blue-600/10 text-blue-600 hover:bg-blue-600/10",
                     )}
                   >
                     <ShieldCheck className="mr-1 h-3 w-3" />
@@ -216,15 +216,15 @@ export function AdminSidebar({
                       : "AGENT"}
                   </Badge>
                 </div>
-                <p className="truncate text-sm font-semibold text-[#0e3c62] dark:text-foreground">
+                <p className="truncate text-sm font-semibold text-foreground">
                   {displayName}
                 </p>
-                <div className="border-t border-[#e3eef9] pt-2 dark:border-border/40">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#163a5c] dark:text-foreground">
-                    <Building2 className="h-3.5 w-3.5 shrink-0 text-[#1e5a8d] dark:text-primary" />
+                <div className="border-t border-border pt-2">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                     <span className="truncate">{serviceTitle}</span>
                   </p>
-                  <p className="mt-0.5 pl-5 text-[11px] leading-relaxed text-[#4f7296] break-words dark:text-muted-foreground">
+                  <p className="mt-0.5 break-words pl-5 text-[11px] leading-relaxed text-muted-foreground">
                     {serviceScope}
                   </p>
                 </div>
@@ -237,7 +237,7 @@ export function AdminSidebar({
                   <Button
                     variant="outline"
                     size="icon"
-                    className="w-full border-[#d3e3f4] bg-white/95 text-destructive hover:bg-rose-50 hover:text-destructive dark:border-border dark:bg-background"
+                    className="w-full rounded-full border-border bg-white text-destructive hover:bg-rose-50 hover:text-destructive"
                     onClick={handleLogout}
                     aria-label="Déconnexion"
                   >
@@ -249,7 +249,7 @@ export function AdminSidebar({
             ) : (
               <Button
                 variant="outline"
-                className="w-full gap-2 border-[#d3e3f4] bg-white/95 text-destructive hover:bg-rose-50 hover:text-destructive dark:border-border dark:bg-background"
+                className="w-full gap-2 rounded-full border-border bg-white text-destructive hover:bg-rose-50 hover:text-destructive"
                 onClick={handleLogout}
               >
                 <LogOut className="h-4 w-4" />

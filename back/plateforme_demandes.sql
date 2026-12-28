@@ -198,7 +198,7 @@ CREATE TABLE historique_demande (
     id_demande    INT NOT NULL,
     id_compte     INT NULL,                            -- NULL si action du système
     action        ENUM('DEPOT','CONTROLE','VALIDATION','REFUS',
-                       'GENERATION','ENVOI','REOUVERTURE') NOT NULL,
+                       'GENERATION','ENVOI') NOT NULL,
     commentaire   TEXT,                                -- ex. résultat de l'envoi d'e-mail (RG18)
     date_action   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_demande) REFERENCES demande(id_demande) ON DELETE CASCADE,

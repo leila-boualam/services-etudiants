@@ -220,14 +220,10 @@ export async function getRequests(service?: string): Promise<DocumentRequest[]> 
 
 export async function updateRequestStatus(
   id: string, 
-  status: "accepted" | "rejected" | "pending", 
+  status: "accepted" | "rejected", 
   adminId?: string, 
   rejectionReason?: string
 ) {
-  if (status === "pending" && !rejectionReason?.trim()) {
-    throw new Error("Le motif de réouverture est obligatoire.");
-  }
-
   return fetchJson<{
     ok: boolean;
     emailSent: boolean | null;
@@ -384,17 +380,9 @@ export async function sendEmailToStudent(
   );
 }
 
-export async function downloadDocument(requestId: string): Promise<Blob> {
-  const res = await fetch(`${API_BASE}/api/requests/${requestId}/download`, {
-    method: "GET",
-  });
-
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({}));
-    throw new Error(error.error || `API error (${res.status})`);
-  }
-
-  return res.blob();
+export function getDocumentUrl(requestId: string, preview = false): string {
+  const previewQuery = preview ? "?preview=1" : "";
+  return `${API_BASE}/api/requests/${encodeURIComponent(requestId)}/download${previewQuery}`;
 }
 
 export async function getAcademicYears(): Promise<string[]> {

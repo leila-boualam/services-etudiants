@@ -124,7 +124,7 @@ export default function AdminDashboard() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="font-display text-3xl font-bold text-foreground">
+              <h1 className="font-sans text-3xl font-bold text-foreground">
                 {roleTitle}
               </h1>
               <Badge variant="outline" className="text-xs font-semibold">
@@ -272,7 +272,7 @@ export default function AdminDashboard() {
           <div>
             <Card className="shadow-elegant">
               <CardHeader>
-                <CardTitle className="font-display">
+                <CardTitle className="font-sans">
                   Par type de document
                 </CardTitle>
                 <CardDescription>Répartition des demandes</CardDescription>

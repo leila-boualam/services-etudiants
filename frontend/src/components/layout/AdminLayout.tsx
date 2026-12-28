@@ -30,15 +30,15 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="admin-theme min-h-screen bg-white text-foreground">
       <AdminSidebar
         isCollapsed={isCollapsed}
         onToggleCollapse={handleToggleCollapse}
       />
       <main
         className={cn(
-          "min-h-screen p-6 transition-all duration-300 ease-in-out",
-          isCollapsed ? "ml-20" : "ml-72"
+          "min-h-screen bg-white p-6 transition-all duration-300 ease-in-out",
+          isCollapsed ? "ml-20" : "ml-72",
         )}
       >
         {children}
