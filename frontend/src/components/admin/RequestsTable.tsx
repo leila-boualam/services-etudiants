@@ -77,6 +77,17 @@ const formatSafeDate = (value?: Date | string | null, pattern = "dd MMM yyyy"): 
   return format(date, pattern, { locale: fr });
 };
 
+async function getPdfResponseError(response: Response, fallback: string): Promise<string> {
+  const body = await response.text();
+  if (!body) return fallback;
+  try {
+    const errorData: { error?: string } = JSON.parse(body);
+    return errorData.error || fallback;
+  } catch {
+    return body;
+  }
+}
+
 function criteriaFor(request: DocumentRequest): Criterion[] {
   const criteria: Criterion[] = [
     { id: "identity", label: "Identité et dossier étudiant vérifiés", source: "Auto", checked: true },
@@ -218,47 +229,50 @@ export function RequestsTable({
 
   const handleDownload = async (request: DocumentRequest, preview = false) => {
     const name = `document_${request.referenceNumber}.pdf`;
-    if (preview) {
-      try {
-        const response = await fetch(getDocumentUrl(request.id, true));
-        if (!response.ok) {
-          let message = `Impossible de générer l'aperçu (${response.status}).`;
-          try {
-            const error = await response.json();
-            if (error?.error) message = error.error;
-          } catch {
-            // La réponse peut être une erreur texte ou HTML.
-          }
-          throw new Error(message);
-        }
+    try {
+      const response = await fetch(getDocumentUrl(request.id, preview));
+      if (!response.ok) {
+        throw new Error(
+          await getPdfResponseError(
+            response,
+            `Impossible de générer le document (${response.status}).`,
+          ),
+        );
+      }
 
-        const contentType = response.headers.get("content-type") || "";
-        if (!contentType.includes("application/pdf")) {
-          throw new Error("Le serveur n'a pas retourné un fichier PDF valide.");
-        }
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("application/pdf")) {
+        throw new Error("Le serveur n'a pas retourné un fichier PDF valide.");
+      }
 
-        const blob = await response.blob();
-        const nextUrl = URL.createObjectURL(blob);
+      const blob = await response.blob();
+      const nextUrl = URL.createObjectURL(blob);
+      if (preview) {
         setPreviewUrl((currentUrl) => {
           if (currentUrl) URL.revokeObjectURL(currentUrl);
           return nextUrl;
         });
         setPreviewRequest(request);
         setPreviewName(name);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Impossible d'afficher l'aperçu PDF.");
+      } else {
+        const anchor = document.createElement("a");
+        anchor.href = nextUrl;
+        anchor.download = name;
+        anchor.style.display = "none";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(nextUrl), 1000);
+        toast.success("Téléchargement du document lancé");
       }
-      return;
+    } catch (error) {
+      const fallback = preview
+        ? "Impossible d'afficher l'aperçu PDF."
+        : "Impossible de télécharger le PDF.";
+      const message = error instanceof Error ? error.message : fallback;
+      console.error("Erreur lors de la récupération du PDF:", error);
+      toast.error(message || fallback);
     }
-
-    const anchor = document.createElement("a");
-    anchor.href = getDocumentUrl(request.id);
-    anchor.download = name;
-    anchor.style.display = "none";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    toast.success("Téléchargement du document lancé");
   };
 
   const openDecision = (kind: "accept" | "reject", request = activeRequest) => {
@@ -326,8 +340,13 @@ export function RequestsTable({
       setDecision(null);
       setDecisionRequest(null);
       setDecisionReason("");
-    } catch {
-      toast.error("Impossible d'enregistrer cette décision.");
+    } catch (error) {
+      console.error("Erreur lors de l'enregistrement de la décision:", error);
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Impossible d'enregistrer cette décision.",
+      );
     } finally {
       setIsSubmitting(false);
     }

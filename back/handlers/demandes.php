@@ -288,9 +288,15 @@ function handle_update_request_status(PDO $pdo, string $id): void
                 $subject = "Votre document est prêt - Référence $ref";
                 $message = "Bonjour {$demande['prenom']} {$demande['nom']},\n\nVotre demande de $docLabel (référence $ref) a été traitée avec succès. Veuillez trouver ci-joint votre document en format PDF.\n\nCordialement,\n{$serviceLabel} — ENSA Tétouan";
                 $attachment = generate_pdf_attachment($pdo, $id);
-                $resEmail = send_email_to_student($demande['email'], $subject, $message, true, $attachment, $serviceLabel);
-                $emailSent = (bool)$resEmail['sent'];
-                $emailMessage = (string)($resEmail['message'] ?? '');
+                if ($attachment === null) {
+                    error_log("Échec génération PDF pour la demande $id : aucun e-mail de validation envoyé.");
+                    $emailSent = false;
+                    $emailMessage = "Le PDF n'a pas pu être généré. L'e-mail avec la pièce jointe n'a pas été envoyé.";
+                } else {
+                    $resEmail = send_email_to_student($demande['email'], $subject, $message, true, $attachment, $serviceLabel);
+                    $emailSent = (bool)$resEmail['sent'];
+                    $emailMessage = (string)($resEmail['message'] ?? '');
+                }
 
                 $pdo->prepare('INSERT INTO historique_demande (id_demande, id_compte, action, commentaire, date_action) VALUES (:d, :c, "ENVOI", :comm, NOW())')
                     ->execute([
