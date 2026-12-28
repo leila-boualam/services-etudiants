@@ -157,32 +157,22 @@ function rec_send_email(string $to, string $subject, string $message): void
     }
 }
 
-/** Compte actif + son code service. Retourne null si introuvable ou désactivé. */
-function rec_find_account(PDO $pdo, int $id): ?array
-{
-    $stmt = $pdo->prepare(
-        'SELECT c.id_compte, c.role, c.actif, s.code AS service_code
-         FROM compte c LEFT JOIN service s ON s.id_service = c.id_service
-         WHERE c.id_compte = :id'
-    );
-    $stmt->execute([':id' => $id]);
-    $row = $stmt->fetch();
-    return ($row && (int)$row['actif'] === 1) ? $row : null;
-}
-
 // ----------------------------------------------------
 // GET /api/complaints
 // ----------------------------------------------------
 
 function handle_get_complaints(PDO $pdo): void
 {
+    $account = staff_require_account($pdo);
     try {
-        $serviceFilter = $_GET['service'] ?? null;
         $whereSql = '';
-        if ($serviceFilter === 'SCOLARITE') {
-            $whereSql = "WHERE d.type_document IN ('attestation_scolarite', 'attestation_reussite', 'releve_notes')";
-        } elseif ($serviceFilter === 'CONVENTION_STAGE') {
-            $whereSql = "WHERE d.type_document = 'convention_stage'";
+        $params = [];
+        if ($account['role'] === 'AGENT') {
+            $whereSql = 'WHERE d.id_service = :actor_service';
+            $params[':actor_service'] = (int)$account['id_service'];
+        } elseif (!empty($_GET['service'])) {
+            $whereSql = 'WHERE s.code = :service_code';
+            $params[':service_code'] = trim((string)$_GET['service']);
         }
 
         $sql = <<<SQL
@@ -192,16 +182,21 @@ SELECT
   TIMESTAMPDIFF(DAY, r.date_reclamation, NOW()) AS age_jours,
   d.type_document AS demande_type,
   d.numero_reference AS demande_ref,
+  s.code AS service_code,
+  s.nom_service,
   e.email AS etu_email, e.numero_apogee AS etu_apogee, e.cin AS etu_cin,
   c.nom AS admin_nom, c.prenom AS admin_prenom
 FROM reclamation r
 JOIN etudiant e ON e.id_etudiant = r.id_etudiant
 LEFT JOIN demande d ON d.id_demande = r.id_demande
+LEFT JOIN service s ON s.id_service = d.id_service
 LEFT JOIN compte c ON c.id_compte = r.id_compte
 $whereSql
 ORDER BY r.date_reclamation DESC
 SQL;
-        $rows = $pdo->query($sql)->fetchAll();
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
     } catch (\PDOException $e) {
         error_log('Erreur récupération réclamations: ' . $e->getMessage());
         send_error('Erreur lors de la récupération des réclamations', 500);
@@ -209,7 +204,6 @@ SQL;
 
     $payload = array_map(function ($row) {
         $state = rec_state((string)$row['statut'], (int)$row['age_jours']);
-        $isStage = rec_is_stage($row['demande_type']);
         return [
             'id' => (string)$row['id_reclamation'],
             'referenceNumber' => $row['numero_reference'],
@@ -229,8 +223,8 @@ SQL;
             'respondedAt' => $row['date_reponse'],
             'relatedRequestNumber' => $row['demande_ref'],
             'documentType' => $row['demande_type'],
-            'serviceCode' => $isStage ? 'CONVENTION_STAGE' : 'SCOLARITE',
-            'serviceName' => $isStage ? 'Service des Stages' : 'Service Scolarité',
+            'serviceCode' => $row['service_code'],
+            'serviceName' => $row['nom_service'],
             'responderName' => trim(($row['admin_prenom'] ?? '') . ' ' . ($row['admin_nom'] ?? '')) ?: null,
         ];
     }, $rows);
@@ -360,6 +354,8 @@ function handle_create_complaint(PDO $pdo): void
 
 function handle_respond_to_complaint(PDO $pdo, string $id): void
 {
+    $account = staff_require_account($pdo, ['AGENT']);
+    staff_require_complaint_access($pdo, $id, 403, $account);
     $input = rec_read_body();
     $response = trim((string)($input['response'] ?? ''));
     if ($response === '') {
@@ -371,14 +367,7 @@ function handle_respond_to_complaint(PDO $pdo, string $id): void
         send_error('Le résultat (Fondée, Non fondée, Sans objet) est obligatoire', 400);
     }
 
-    $adminId = (int)($input['adminId'] ?? 0);
-    if ($adminId <= 0) {
-        send_error("Agent non identifié : la réponse doit être tracée au nom d'un compte", 400);
-    }
-    $compte = rec_find_account($pdo, $adminId);
-    if (!$compte) {
-        send_error('Compte inconnu ou désactivé', 403);
-    }
+    $adminId = (int)$account['id_compte'];
 
     $stmt = $pdo->prepare(
         'SELECT r.id_reclamation, r.numero_reference, r.objet, r.statut,
@@ -397,18 +386,6 @@ function handle_respond_to_complaint(PDO $pdo, string $id): void
         send_error('Cette réclamation est déjà clôturée.', 409);
     }
 
-    // RG16 : seuls les agents du service concerné traitent une réclamation.
-    // L'administrateur de la plateforme supervise, il ne répond pas.
-    if ($compte['role'] !== 'AGENT') {
-        send_error("Action réservée aux agents du service concerné : l'administrateur supervise en lecture seule.", 403);
-    }
-    $isStage = rec_is_stage($complaint['type_document']);
-    if ($isStage && $compte['service_code'] !== 'CONVENTION_STAGE') {
-        send_error('Accès refusé : réclamation réservée aux agents du Service des Stages.', 403);
-    }
-    if (!$isStage && $compte['service_code'] !== 'SCOLARITE') {
-        send_error('Accès refusé : réclamation réservée aux agents du Service Scolarité.', 403);
-    }
 
     $up = $pdo->prepare(
         'UPDATE reclamation
@@ -421,7 +398,7 @@ function handle_respond_to_complaint(PDO $pdo, string $id): void
     }
 
     // N5 : réponse à l'étudiant (résultat + explication ; jamais de CNE / CIN)
-    $serviceName = $isStage ? 'Service des Stages' : 'Service Scolarité';
+    $serviceName = $account['nom_service'];
     rec_send_email(
         $complaint['email'],
         'Réponse à votre réclamation - ' . $complaint['numero_reference'],
@@ -439,6 +416,7 @@ function handle_respond_to_complaint(PDO $pdo, string $id): void
 
 function handle_get_complaint_details(PDO $pdo, string $id): void
 {
+    $account = staff_require_account($pdo);
     $sql = <<<SQL
 SELECT
   r.*,
@@ -447,6 +425,7 @@ SELECT
   e.nom AS etu_nom, e.prenom AS etu_prenom,
   e.date_naissance AS etu_date_naissance, e.lieu_naissance AS etu_lieu_naissance,
   d.numero_reference AS demande_ref, d.type_document AS demande_type,
+  s.code AS service_code, s.nom_service,
   d.statut AS demande_statut, d.date_demande AS demande_date,
   ar.annee_universitaire AS ar_annee,
   rn.annee_universitaire AS rn_annee, rn.semestre AS rn_semestre,
@@ -456,6 +435,7 @@ SELECT
 FROM reclamation r
 JOIN etudiant e ON e.id_etudiant = r.id_etudiant
 LEFT JOIN demande d ON d.id_demande = r.id_demande
+LEFT JOIN service s ON s.id_service = d.id_service
 LEFT JOIN attestation_reussite ar ON ar.id_demande = d.id_demande
 LEFT JOIN releve_notes rn ON rn.id_demande = d.id_demande
 LEFT JOIN convention_stage cs ON cs.id_demande = d.id_demande
@@ -469,6 +449,7 @@ SQL;
     if (!$row) {
         send_error('Réclamation introuvable', 404);
     }
+    staff_require_complaint_access($pdo, $id, 404, $account);
 
     $docDetails = null;
     if ($row['demande_ref']) {
@@ -500,8 +481,6 @@ SQL;
 
     $state = rec_state((string)$row['statut'], (int)$row['age_jours']);
     $maskedCin = rec_mask_identifier($row['etu_cin']);
-    $isStage = rec_is_stage($row['demande_type']);
-
     send_json([
         'id' => (string)$row['id_reclamation'],
         'referenceNumber' => $row['numero_reference'],
@@ -521,7 +500,8 @@ SQL;
         'respondedAt' => $row['date_reponse'],
         'relatedRequestNumber' => $row['demande_ref'],
         'documentType' => $row['demande_type'],
-        'serviceCode' => $isStage ? 'CONVENTION_STAGE' : 'SCOLARITE',
+        'serviceCode' => $row['service_code'],
+        'serviceName' => $row['nom_service'],
         'student' => [
             'id' => (string)$row['id_etudiant'],
             'email' => $row['etu_email'],

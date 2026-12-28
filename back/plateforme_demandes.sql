@@ -11,13 +11,29 @@ USE plateforme_demandes;
 -- ---------- 1. SERVICES ET COMPTES ----------
 CREATE TABLE service (
     id_service  INT AUTO_INCREMENT PRIMARY KEY,
-    code        ENUM('SCOLARITE','CONVENTION_STAGE') NOT NULL UNIQUE,
+    code        VARCHAR(50) NOT NULL UNIQUE,
     nom_service VARCHAR(100) NOT NULL
 );
 
 INSERT INTO service (id_service, code, nom_service) VALUES
     (1, 'SCOLARITE', 'Service Scolarité'),
     (2, 'CONVENTION_STAGE', 'Service des Stages');
+
+CREATE TABLE service_document_type (
+    type_document ENUM('convention_stage','attestation_reussite',
+                       'releve_notes','attestation_scolarite') PRIMARY KEY,
+    id_service INT NOT NULL,
+    FOREIGN KEY (id_service) REFERENCES service(id_service) ON DELETE RESTRICT
+);
+
+INSERT INTO service_document_type (type_document, id_service)
+SELECT 'attestation_scolarite', id_service FROM service WHERE code = 'SCOLARITE';
+INSERT INTO service_document_type (type_document, id_service)
+SELECT 'attestation_reussite', id_service FROM service WHERE code = 'SCOLARITE';
+INSERT INTO service_document_type (type_document, id_service)
+SELECT 'releve_notes', id_service FROM service WHERE code = 'SCOLARITE';
+INSERT INTO service_document_type (type_document, id_service)
+SELECT 'convention_stage', id_service FROM service WHERE code = 'CONVENTION_STAGE';
 
 -- Comptes du personnel : agents des services + administrateur (superviseur)
 CREATE TABLE compte (
@@ -138,7 +154,9 @@ CREATE TABLE demande (
     motif            TEXT NULL,                       -- obligatoire en cas de refus (RG07)
     date_demande     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     id_etudiant      INT NOT NULL,
+    id_service       INT NOT NULL,
     FOREIGN KEY (id_etudiant) REFERENCES etudiant(id_etudiant) ON DELETE CASCADE,
+    FOREIGN KEY (id_service) REFERENCES service(id_service) ON DELETE RESTRICT,
     CHECK (statut <> 'Refusée' OR (motif IS NOT NULL AND CHAR_LENGTH(TRIM(motif)) > 0))
 );
 
@@ -259,10 +277,8 @@ INSERT INTO parametre_stage (type_stage, duree_min_jours, duree_max_jours) VALUE
 
 -- ---------- VUES ----------
 CREATE VIEW v_demande_service AS
-SELECT d.*,
-       CASE d.type_document WHEN 'convention_stage' THEN 'CONVENTION_STAGE'
-                            ELSE 'SCOLARITE' END AS code_service
-FROM demande d;
+SELECT d.*, s.code AS code_service
+FROM demande d JOIN service s ON s.id_service = d.id_service;
 
 CREATE VIEW v_reclamation_service AS
 SELECT r.*, v.code_service, v.type_document
@@ -407,19 +423,19 @@ INSERT INTO inscrit_module (id_etudiant, id_module, session, note) VALUES
     (3, 58, 'Normale', 11.75), (3, 59, 'Normale', 12.25), (3, 60, 'Normale', 16.75), (3, 61, 'Normale', 17.25);
 
 -- 10. Demandes
-INSERT INTO demande (id_demande, numero_reference, type_document, statut, motif, date_demande, id_etudiant) VALUES
-    (1, 'REQ-2024-001', 'attestation_scolarite', 'Traitée', NULL, '2024-09-15 10:00:00', 1),
-    (2, 'REQ-2024-002', 'releve_notes', 'Traitée', NULL, '2024-09-16 11:30:00', 1),
-    (3, 'REQ-2024-003', 'attestation_scolarite', 'En attente', NULL, '2024-09-18 09:15:00', 2),
-    (4, 'REQ-2024-004', 'releve_notes', 'Traitée', NULL, '2024-09-20 14:00:00', 2),
-    (5, 'REQ-2024-005', 'attestation_reussite', 'Traitée', NULL, '2024-09-22 16:45:00', 2),
-    (6, 'REQ-2024-006', 'releve_notes', 'Traitée', NULL, '2024-09-14 08:30:00', 3),
-    (7, 'REQ-2024-007', 'convention_stage', 'Traitée', NULL, '2024-09-10 12:00:00', 3),
-    (8, 'REQ-2024-008', 'attestation_reussite', 'Traitée', NULL, '2024-09-12 15:20:00', 3),
-    (9, 'REQ-2024-009', 'attestation_scolarite', 'Traitée', NULL, '2024-09-17 11:10:00', 4),
-    (10, 'REQ-2024-010', 'releve_notes', 'Traitée', NULL, '2024-09-19 13:40:00', 4),
-    (11, 'REQ-2024-011', 'convention_stage', 'En attente', NULL, '2024-10-02 10:25:00', 1),
-    (12, 'REQ-2024-012', 'attestation_scolarite', 'Refusée', 'Frais d\'inscription impayés pour l\'année en cours.', '2024-09-25 09:00:00', 1);
+INSERT INTO demande (id_demande, numero_reference, type_document, statut, motif, date_demande, id_etudiant, id_service) VALUES
+    (1, 'REQ-2024-001', 'attestation_scolarite', 'Traitée', NULL, '2024-09-15 10:00:00', 1, 1),
+    (2, 'REQ-2024-002', 'releve_notes', 'Traitée', NULL, '2024-09-16 11:30:00', 1, 1),
+    (3, 'REQ-2024-003', 'attestation_scolarite', 'En attente', NULL, '2024-09-18 09:15:00', 2, 1),
+    (4, 'REQ-2024-004', 'releve_notes', 'Traitée', NULL, '2024-09-20 14:00:00', 2, 1),
+    (5, 'REQ-2024-005', 'attestation_reussite', 'Traitée', NULL, '2024-09-22 16:45:00', 2, 1),
+    (6, 'REQ-2024-006', 'releve_notes', 'Traitée', NULL, '2024-09-14 08:30:00', 3, 1),
+    (7, 'REQ-2024-007', 'convention_stage', 'Traitée', NULL, '2024-09-10 12:00:00', 3, 2),
+    (8, 'REQ-2024-008', 'attestation_reussite', 'Traitée', NULL, '2024-09-12 15:20:00', 3, 1),
+    (9, 'REQ-2024-009', 'attestation_scolarite', 'Traitée', NULL, '2024-09-17 11:10:00', 4, 1),
+    (10, 'REQ-2024-010', 'releve_notes', 'Traitée', NULL, '2024-09-19 13:40:00', 4, 1),
+    (11, 'REQ-2024-011', 'convention_stage', 'En attente', NULL, '2024-10-02 10:25:00', 1, 2),
+    (12, 'REQ-2024-012', 'attestation_scolarite', 'Refusée', 'Frais d\'inscription impayés pour l\'année en cours.', '2024-09-25 09:00:00', 1, 1);
 
 -- 11. Tables filles des demandes
 INSERT INTO attestation_scolarite (id_attestation, annee_universitaire, organisme_destinataire, nombre_exemplaires, id_demande) VALUES
@@ -449,8 +465,8 @@ INSERT INTO historique_demande (id_demande, id_compte, action, commentaire, date
     (1, 2, 'GENERATION', 'Document PDF généré', '2024-09-15 14:05:00'),
     (1, 2, 'ENVOI', 'Email de confirmation avec pièce jointe envoyé à l\'étudiant', '2024-09-15 14:06:00'),
     (7, NULL, 'DEPOT', 'Dépôt initial de la demande de convention', '2024-09-10 12:00:00'),
-    (7, 5, 'CONTROLE', 'Vérification de l\'accord du tuteur et de l\'assurance', '2024-09-11 09:30:00'),
-    (7, 5, 'VALIDATION', 'Convention approuvée', '2024-09-11 11:00:00'),
+    (7, 3, 'CONTROLE', 'Vérification de l\'accord du tuteur et de l\'assurance', '2024-09-11 09:30:00'),
+    (7, 3, 'VALIDATION', 'Convention approuvée', '2024-09-11 11:00:00'),
     (12, NULL, 'DEPOT', 'Dépôt initial de la demande', '2024-09-25 09:00:00'),
     (12, 2, 'REFUS', 'Demande refusée : frais impayés', '2024-09-25 10:15:00');
 

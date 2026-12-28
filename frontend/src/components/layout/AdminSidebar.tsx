@@ -14,17 +14,21 @@ import {
   History,
   MessageSquare,
   LogOut,
+  ShieldCheck,
+  Building2,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/logo.png";
+import { toast } from "sonner";
 
 const navItems = [
   { path: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { path: "/admin/demandes", label: "Demandes", icon: FileText },
   { path: "/admin/historique", label: "Historique", icon: History },
   { path: "/admin/reclamations", label: "Réclamations", icon: MessageSquare },
+  { path: "/admin/comptes", label: "Comptes des services", icon: Building2, adminOnly: true },
 ];
 
 interface AdminSidebarProps {
@@ -40,12 +44,31 @@ export function AdminSidebar({
 }: AdminSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logoutAdmin } = useApp();
+  const { logoutAdmin, currentAdmin } = useApp();
 
-  const handleLogout = () => {
-    logoutAdmin();
-    navigate("/");
+  const handleLogout = async () => {
+    try {
+      await logoutAdmin();
+      navigate("/");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "La déconnexion n’a pas abouti.");
+      navigate("/admin/login");
+    }
   };
+
+  const displayName =
+    currentAdmin?.firstName && currentAdmin?.lastName
+      ? `${currentAdmin.firstName} ${currentAdmin.lastName}`
+      : currentAdmin?.name || "Personnel ENSA";
+
+  const serviceTitle = currentAdmin?.role === "ADMIN"
+    ? "Supervision des services"
+    : currentAdmin?.serviceName || "Service";
+
+  const serviceScope =
+    currentAdmin?.role === "ADMIN"
+      ? "Vue globale"
+      : `Périmètre : ${(currentAdmin?.documentTypes ?? []).join(", ") || "aucune demande associée"}`;
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -116,7 +139,7 @@ export function AdminSidebar({
               isCollapsed ? "px-2.5" : "px-4",
             )}
           >
-            {navItems.map((item) => {
+            {navItems.filter((item) => !item.adminOnly || currentAdmin?.role === "ADMIN").map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
               const linkEl = (
@@ -159,6 +182,60 @@ export function AdminSidebar({
               isCollapsed ? "p-2.5" : "p-4",
             )}
           >
+            {isCollapsed ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className="mb-2.5 flex justify-center">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-muted text-blue-600">
+                      <Building2 className="h-5 w-5" />
+                    </div>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="right" className="max-w-xs space-y-1">
+                  <p className="font-semibold">{displayName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {serviceTitle}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {serviceScope}
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              <div className="mb-3 space-y-2 rounded-2xl border border-border bg-muted/40 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Acteur
+                  </p>
+                  <Badge
+                    className={cn(
+                      "rounded-full border-0 px-2.5 py-0.5 text-[10px] font-semibold",
+                      currentAdmin?.role === "ADMIN"
+                        ? "bg-blue-600 text-white hover:bg-blue-600"
+                        : "bg-blue-600/10 text-blue-600 hover:bg-blue-600/10",
+                    )}
+                  >
+                    <ShieldCheck className="mr-1 h-3 w-3" />
+                    {currentAdmin?.role === "ADMIN"
+                      ? "ADMINISTRATEUR"
+                      : "AGENT"}
+                  </Badge>
+                </div>
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {displayName}
+                </p>
+                <div className="border-t border-border pt-2">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                    <span className="truncate">{serviceTitle}</span>
+                  </p>
+                  <p className="mt-0.5 break-words pl-5 text-[11px] leading-relaxed text-muted-foreground">
+                    {serviceScope}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {isCollapsed ? (
               <Tooltip>
                 <TooltipTrigger asChild>

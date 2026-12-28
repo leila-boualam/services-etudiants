@@ -198,7 +198,8 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint | null }) 
   const canAnswer =
     !closed &&
     currentAdmin?.role === "AGENT" &&
-    (isStage ? currentAdmin.serviceCode === "CONVENTION_STAGE" : currentAdmin.serviceCode === "SCOLARITE");
+    details.documentType !== undefined &&
+    currentAdmin.documentTypes?.some((type) => type === details.documentType);
 
   const submitAnswer = async () => {
     if (!response.trim()) {
@@ -208,7 +209,7 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint | null }) 
     setBusy(true);
     setError(null);
     try {
-      await respondToComplaint(details.id, response.trim(), undefined, resultat);
+      await respondToComplaint(details.id, response.trim(), resultat);
       toast.success("Réclamation clôturée — e-mail N5 envoyé à l'étudiant");
       setDetails(await getComplaintDetails(details.id));
       refetchComplaints();

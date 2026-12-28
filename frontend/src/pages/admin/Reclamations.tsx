@@ -17,7 +17,7 @@ const PILL =
 const PANEL = "rounded-[14px] border border-border bg-card p-[18px] shadow-sm";
 
 export default function AdminReclamations() {
-  const { complaints, currentAdmin, adminServiceFilter, setAdminServiceFilter } = useApp();
+  const { complaints, currentAdmin, services, adminServiceFilter, setAdminServiceFilter } = useApp();
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -121,8 +121,11 @@ export default function AdminReclamations() {
               onChange={(e) => setAdminServiceFilter(e.target.value as typeof adminServiceFilter)}
             >
               <option value="ALL">Tous les services</option>
-              <option value="SCOLARITE">Scolarité</option>
-              <option value="CONVENTION_STAGE">Stages</option>
+              {services.map((service) => (
+                <option key={service.id_service} value={service.code}>
+                  {service.nom_service}
+                </option>
+              ))}
             </select>
           )}
           <select

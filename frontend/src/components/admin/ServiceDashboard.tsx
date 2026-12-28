@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";
 import { KpiWaveCard } from "@/components/admin/KpiWaveCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { RequestStatus } from "@/types";
+import { RequestStatus, documentTypeLabels } from "@/types";
 import { GraduationCap, Check, X, Bell } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
@@ -19,11 +19,6 @@ const STATUS_BADGE: Record<
 };
 
 // Lignes de la répartition pour la Scolarité
-const SCOLARITE_ROWS = [
-  { key: "attestation_scolarite", label: "Attestations de scolarité" },
-  { key: "attestation_reussite", label: "Attestations de réussite" },
-  { key: "releve_notes", label: "Relevés de notes" },
-];
 // Types de stage pour le service des Stages
 const STAGE_TYPES = ["Initiation", "Technique", "PFA", "PFE"];
 
@@ -32,7 +27,12 @@ export function ServiceDashboard() {
   const navigate = useNavigate();
 
   // Quel service ? (requests et complaints sont déjà filtrés par AppContext)
-  const isStage = currentAdmin?.serviceCode === "CONVENTION_STAGE";
+  const documentTypes = Array.from(new Set([
+    ...(currentAdmin?.documentTypes ?? []),
+    ...requests.map(request => request.documentType),
+  ]));
+  const isStageOnly =
+    documentTypes.length === 1 && documentTypes[0] === "convention_stage";
 
   // 1) Les 4 compteurs
   const pending = requests.filter((r) => r.status === "pending").length;
@@ -44,14 +44,14 @@ export function ServiceDashboard() {
 
   // 2) La répartition (diagramme circulaire)
   const repartition = (
-    isStage
+    isStageOnly
       ? STAGE_TYPES.map((t) => ({
           label: `Stage ${t}`,
           count: requests.filter((r) => r.stageType === t).length,
         }))
-      : SCOLARITE_ROWS.map((row) => ({
-          label: row.label,
-          count: requests.filter((r) => r.documentType === row.key).length,
+      : documentTypes.map((type) => ({
+          label: documentTypeLabels[type],
+          count: requests.filter((r) => r.documentType === type).length,
         }))
   ).map((item, index) => ({
     ...item,
@@ -132,7 +132,7 @@ export function ServiceDashboard() {
     <div className="min-h-full space-y-6 bg-transparent font-sans">
       <div>
         <h1 className="font-sans text-3xl font-bold text-foreground">
-          {isStage ? "Service des Stages" : "Service Scolarité"}
+          {currentAdmin?.serviceName ?? "Service"}
         </h1>
         <p className="mt-1 text-muted-foreground">
           Services pour les étudiants › Tableau de bord
