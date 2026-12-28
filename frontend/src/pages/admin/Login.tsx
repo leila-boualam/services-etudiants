@@ -36,28 +36,6 @@ const loginSchema = z.object({
 });
 type FormData = z.infer<typeof loginSchema>;
 
-// Boutons « connexion rapide » : visibles uniquement en développement
-// (ou si VITE_DEMO_LOGIN=true dans frontend/.env). Jamais en production.
-const SHOW_DEMO =
-  import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === "true";
-const DEMO_ACCOUNTS = [
-  {
-    label: "Service Scolarité",
-    identifier: "scolarite@ensatetouan.ac.ma",
-    password: "admin123",
-  },
-  {
-    label: "Service des Stages",
-    identifier: "stages@ensatetouan.ac.ma",
-    password: "admin123",
-  },
-  {
-    label: "Supervision (Admin)",
-    identifier: "admin@ensatetouan.ac.ma",
-    password: "admin123",
-  },
-];
-
 export default function AdminLogin() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,8 +91,8 @@ export default function AdminLogin() {
   const onSubmit = (data: FormData) => submit(data.identifier, data.password);
 
   return (
-    <div className="admin-theme flex min-h-screen items-center justify-center bg-white px-4 py-10">
-      <div className="relative mx-auto w-full max-w-[460px] overflow-hidden rounded-2xl border border-border bg-white p-7 shadow-xl">
+    <div className="admin-theme flex min-h-screen items-center justify-center bg-background px-4 py-10">
+      <div className="relative mx-auto w-full max-w-[460px] overflow-hidden rounded-2xl border border-border bg-card p-7 shadow-xl">
         <div className="absolute inset-x-0 top-0 h-1 bg-blue-600" />
 
         <div className="mb-4">
@@ -153,7 +131,7 @@ export default function AdminLogin() {
               autoFocus
               placeholder="prenom.nom@ensatetouan.ac.ma"
               aria-invalid={!!errors.identifier}
-              className={`w-full rounded-[10px] border bg-white py-2.5 pl-10 pr-3 text-[13.5px] text-foreground outline-none transition focus:border-blue-600 ${
+              className={`w-full rounded-[10px] border bg-background py-2.5 pl-10 pr-3 text-[13.5px] text-foreground outline-none transition focus:border-blue-600 ${
                 errors.identifier ? "border-[#c0334d]" : "border-input"
               }`}
               {...register("identifier")}
@@ -179,7 +157,7 @@ export default function AdminLogin() {
               autoComplete="current-password"
               placeholder="••••••••"
               aria-invalid={!!errors.password}
-              className={`w-full rounded-[10px] border bg-white py-2.5 pl-10 pr-11 text-[13.5px] text-foreground outline-none transition focus:border-blue-600 ${
+              className={`w-full rounded-[10px] border bg-background py-2.5 pl-10 pr-11 text-[13.5px] text-foreground outline-none transition focus:border-blue-600 ${
                 errors.password ? "border-[#c0334d]" : "border-input"
               }`}
               {...register("password")}
@@ -241,26 +219,6 @@ export default function AdminLogin() {
           </div>
         </form>
 
-        {SHOW_DEMO && (
-          <div className="mt-5 rounded-xl border border-border bg-muted/40 p-3.5">
-            <h4 className="m-0 text-[12.5px] font-bold text-foreground">
-              Connexion rapide (démonstration)
-            </h4>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {DEMO_ACCOUNTS.map((a) => (
-                <button
-                  key={a.identifier}
-                  type="button"
-                  disabled={isLoading}
-                  onClick={() => submit(a.identifier, a.password)}
-                  className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-bold text-foreground transition hover:bg-muted disabled:opacity-60"
-                >
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

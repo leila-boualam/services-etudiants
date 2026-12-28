@@ -68,8 +68,8 @@ interface ComplaintsStatusPieChartProps {
 }
 
 // Custom label for pie chart
-const renderCustomLabel = (entry: any) => {
-  return `${entry.value}`;
+const renderCustomLabel = (entry: { value?: number }) => {
+  return <text fill="hsl(var(--foreground))">{entry.value}</text>;
 };
 
 export function DocumentTypeBarChart({ data }: DocumentTypeBarChartProps) {
@@ -96,16 +96,21 @@ export function DocumentTypeBarChart({ data }: DocumentTypeBarChartProps) {
             <XAxis
               dataKey="label"
               className="text-xs"
+              tick={{ fill: "hsl(var(--muted-foreground))" }}
               angle={-45}
               textAnchor="end"
               height={100}
             />
-            <YAxis className="text-xs" />
+            <YAxis
+              className="text-xs"
+              tick={{ fill: "hsl(var(--muted-foreground))" }}
+            />
             <Tooltip
               contentStyle={{
                 backgroundColor: "hsl(var(--card))",
                 border: "1px solid hsl(var(--border))",
                 borderRadius: "6px",
+                color: "hsl(var(--foreground))",
               }}
             />
             <Bar
@@ -173,9 +178,15 @@ export function StatusPieChart({
                 backgroundColor: "hsl(var(--card))",
                 border: "1px solid hsl(var(--border))",
                 borderRadius: "6px",
+                color: "hsl(var(--foreground))",
               }}
             />
-            <Legend verticalAlign="bottom" height={36} iconType="circle" />
+            <Legend
+              verticalAlign="bottom"
+              height={36}
+              iconType="circle"
+              wrapperStyle={{ color: "hsl(var(--foreground))" }}
+            />
           </PieChart>
         </ResponsiveContainer>
       </CardContent>
@@ -230,9 +241,15 @@ export function ComplaintsStatusPieChart({
                 backgroundColor: "hsl(var(--card))",
                 border: "1px solid hsl(var(--border))",
                 borderRadius: "6px",
+                color: "hsl(var(--foreground))",
               }}
             />
-            <Legend verticalAlign="bottom" height={36} iconType="circle" />
+            <Legend
+              verticalAlign="bottom"
+              height={36}
+              iconType="circle"
+              wrapperStyle={{ color: "hsl(var(--foreground))" }}
+            />
           </PieChart>
         </ResponsiveContainer>
       </CardContent>

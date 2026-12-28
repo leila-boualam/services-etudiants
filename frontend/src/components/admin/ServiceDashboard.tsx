@@ -129,7 +129,7 @@ export function ServiceDashboard() {
   ];
 
   return (
-    <div className="min-h-full space-y-6 bg-white font-sans">
+    <div className="min-h-full space-y-6 bg-transparent font-sans">
       <div>
         <h1 className="font-sans text-3xl font-bold text-foreground">
           {isStage ? "Service des Stages" : "Service Scolarité"}
@@ -193,6 +193,7 @@ export function ServiceDashboard() {
                           border: "1px solid hsl(var(--border))",
                           borderRadius: "10px",
                           fontSize: "12px",
+                          color: "hsl(var(--foreground))",
                         }}
                       />
                     </PieChart>

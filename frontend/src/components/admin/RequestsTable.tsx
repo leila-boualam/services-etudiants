@@ -118,7 +118,7 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
 function DetailItem({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="min-w-0 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5">
-      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-800">{label}</p>
+      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
       <p className={cn("mt-1 break-words text-sm font-medium text-foreground [overflow-wrap:anywhere]", mono && "font-mono")}>
         {value || "—"}
       </p>
@@ -565,7 +565,7 @@ export function RequestsTable({
             <tbody>
               {displayRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 py-10 text-center text-sm text-slate-800">
+                  <td colSpan={4} className="px-4 py-10 text-center text-sm text-muted-foreground">
                     Aucune demande trouvée
                   </td>
                 </tr>
@@ -618,7 +618,7 @@ export function RequestsTable({
   if (mode === "list") {
     return (
       <>
-      <div className="overflow-hidden rounded-xl border border-border bg-white">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
@@ -634,7 +634,7 @@ export function RequestsTable({
             <tbody>
               {displayRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-800">
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted-foreground">
                     Aucune demande trouvée
                   </td>
                 </tr>
@@ -713,17 +713,17 @@ export function RequestsTable({
       <div className={cn("grid gap-5", mode === "detail" ? "grid-cols-1" : "xl:grid-cols-[minmax(300px,35%)_1fr]")}>
         {/* Colonne gauche : Liste structurée des demandes */}
         {mode !== "detail" && (
-        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-white">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
             <div>
               <p className="font-sans text-sm font-semibold text-foreground">
                 Liste des demandes
               </p>
-              <p className="text-xs text-slate-800">
+              <p className="text-xs text-muted-foreground">
                 {requests.length} résultat(s)
               </p>
             </div>
-            <Badge variant="outline" className="rounded-full bg-white/80 text-[11px] font-semibold dark:bg-card">
+            <Badge variant="outline" className="rounded-full bg-card text-[11px] font-semibold">
               File active
             </Badge>
           </div>
@@ -732,8 +732,8 @@ export function RequestsTable({
             {displayRequests.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <FileText className="mb-2 h-8 w-8 text-muted-foreground/50" />
-                <p className="text-sm font-medium text-slate-800">Aucune demande trouvée</p>
-                <p className="mt-1 text-xs text-slate-700">
+                <p className="text-sm font-medium text-foreground">Aucune demande trouvée</p>
+                <p className="mt-1 text-xs text-muted-foreground">
                   Ajustez les filtres ou la recherche pour afficher d'autres dossiers.
                 </p>
               </div>
@@ -748,8 +748,8 @@ export function RequestsTable({
                     className={cn(
                       "group relative w-full rounded-xl border p-3.5 text-left transition-all",
                       isSelected
-                        ? "border-blue-600 bg-[#eff5ff] shadow-sm ring-1 ring-blue-600/20"
-                        : "border-border bg-white hover:border-blue-600/60 hover:bg-[#f8faff]"
+                        ? "border-blue-600 bg-blue-600/10 shadow-sm ring-1 ring-blue-600/20"
+                        : "border-border bg-card hover:border-blue-600/60 hover:bg-muted/50"
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -757,7 +757,7 @@ export function RequestsTable({
                         <p className="truncate text-sm font-semibold text-foreground">
                           {request.student.firstName} {request.student.lastName}
                         </p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-700">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                           <span className="font-mono font-medium text-foreground">
                             {request.referenceNumber}
                           </span>
@@ -773,8 +773,8 @@ export function RequestsTable({
                       </Badge>
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-border/60">
-                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-700">
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                         {isStage(request) ? (
                           <Briefcase className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                         ) : (
@@ -785,12 +785,12 @@ export function RequestsTable({
                           {isStage(request) && request.stageType ? ` (${request.stageType})` : ""}
                         </span>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1 text-[11px] text-slate-700">
+                      <div className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
                         <span>{formatSafeDate(request.createdAt, "dd MMM")}</span>
                         <ChevronRight
                           className={cn(
                             "h-3.5 w-3.5 transition-transform",
-                            isSelected ? "translate-x-0.5 text-blue-600" : "text-[#64748b] group-hover:translate-x-0.5"
+                            isSelected ? "translate-x-0.5 text-blue-600" : "text-muted-foreground group-hover:translate-x-0.5"
                           )}
                         />
                       </div>
@@ -803,7 +803,7 @@ export function RequestsTable({
           </div>
 
           {enablePagination && pagination.totalPages > 1 && (
-            <div className="border-t border-border bg-white px-3 pb-3 pt-1">
+            <div className="border-t border-border bg-card px-3 pb-3 pt-1">
               <TablePagination
                 currentPage={pagination.currentPage}
                 totalPages={pagination.totalPages}
@@ -822,19 +822,19 @@ export function RequestsTable({
         )}
 
         {/* Colonne droite : Panneau structuré de traitement */}
-        <div className="rounded-xl border border-border bg-white">
+        <div className="rounded-xl border border-border bg-card">
           {!activeRequest ? (
             <div className="flex min-h-[460px] flex-col items-center justify-center p-8 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
                 <FileText className="h-6 w-6" />
               </div>
               <p className="text-sm font-semibold text-foreground">Aucune demande sélectionnée</p>
-              <p className="mt-1 max-w-sm text-xs text-slate-700">
+              <p className="mt-1 max-w-sm text-xs text-muted-foreground">
                 Sélectionnez un dossier dans la liste de gauche pour consulter les informations de l'étudiant, contrôler la checklist et statuer.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200/70 dark:divide-border">
+            <div className="divide-y divide-border">
               {/* 1. En-tête du dossier */}
               <div className="flex flex-col gap-4 bg-muted/40 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex items-start gap-3.5">
@@ -854,7 +854,7 @@ export function RequestsTable({
                         {statusLabels[activeRequest.status]}
                       </Badge>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1 font-medium text-foreground">
                         {isStage(activeRequest) ? (
                           <Briefcase className="h-3.5 w-3.5 text-blue-600" />
@@ -878,7 +878,7 @@ export function RequestsTable({
                 {/* 2. Section Informations de l'étudiant */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
                       <User className="h-4 w-4" />
                     </div>
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
@@ -900,7 +900,7 @@ export function RequestsTable({
                 {/* 3. Section Détails spécifiques de la demande */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
                       {isStage(activeRequest) ? (
                         <Briefcase className="h-4 w-4" />
                       ) : (
@@ -925,15 +925,15 @@ export function RequestsTable({
                 </section>
 
                 {/* 4. Section Checklist de conformité */}
-                <section className="rounded-xl border border-border bg-[#f7f9ff] p-4">
+                <section className="rounded-xl border border-border bg-muted/40 p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
                         <FileCheck2 className="h-4 w-4" />
                       </div>
                       <div>
                         <h3 className="font-sans text-sm font-semibold text-foreground">Checklist de conformité</h3>
-                        <p className="text-xs text-slate-700">
+                        <p className="text-xs text-muted-foreground">
                           Contrôles automatiques du système et vérifications de l'agent
                         </p>
                       </div>
@@ -958,8 +958,8 @@ export function RequestsTable({
                         className={cn(
                           "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
                           item.checked
-                            ? "border-emerald-200/80 bg-white dark:border-emerald-500/30 dark:bg-card"
-                            : "border-border bg-white",
+                            ? "border-emerald-200/80 bg-card dark:border-emerald-500/30"
+                            : "border-border bg-card",
                           item.source === "Agent" && !isReadOnly && processable
                             ? "cursor-pointer hover:border-blue-600/50"
                             : "cursor-default"
@@ -1047,7 +1047,7 @@ export function RequestsTable({
 
                 {/* 5. Motif associé au refus */}
                 {activeRequest.rejectionReason && (
-                  <div className="rounded-xl border border-[#f2b9bf] bg-[#fde8ea] p-4 text-sm">
+                  <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
                     <p className="font-semibold text-destructive">Motif associé</p>
                     <p className="mt-1 whitespace-pre-line text-foreground">
                       {activeRequest.rejectionReason}
@@ -1058,7 +1058,7 @@ export function RequestsTable({
                 {/* 6. Chronologie de la demande */}
                 <section className="space-y-3 pt-1">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
                       <History className="h-4 w-4" />
                     </div>
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
@@ -1067,12 +1067,12 @@ export function RequestsTable({
                   </div>
 
                   {isLoadingHistory ? (
-                    <div className="flex items-center gap-2 py-4 text-sm text-slate-700">
+                    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Chargement de l'historique...
                     </div>
                   ) : historyItems.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-slate-700">
+                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
                       Aucun événement consigné.
                     </p>
                   ) : (
@@ -1087,15 +1087,15 @@ export function RequestsTable({
                             className={cn(
                               "relative rounded-xl border p-3.5",
                               deliveryFailed
-                                ? "border-[#f2b9bf] bg-[#fde8ea]"
-                                : "border-border bg-[#f7f9ff]"
+                                ? "border-destructive/30 bg-destructive/10"
+                                : "border-border bg-muted/40"
                             )}
                           >
                             <span
                               aria-hidden="true"
                               className={cn(
                                 "absolute -left-[25px] top-4 h-3 w-3 rounded-full border-2 border-background",
-                                deliveryFailed ? "bg-[#d22c3c]" : "bg-blue-600"
+                                deliveryFailed ? "bg-destructive" : "bg-blue-600"
                               )}
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1109,12 +1109,12 @@ export function RequestsTable({
                                   </Badge>
                                 )}
                               </div>
-                              <time className="text-xs text-slate-700">
+                              <time className="text-xs text-muted-foreground">
                                 {formatSafeDate(item.date, "dd MMM yyyy 'à' HH:mm")}
                               </time>
                             </div>
                             <p className="mt-2 text-sm text-foreground">{item.comment || "—"}</p>
-                            <p className="mt-1 text-xs text-slate-700">
+                            <p className="mt-1 text-xs text-muted-foreground">
                               {item.accountName || "Système"}
                             </p>
                           </article>

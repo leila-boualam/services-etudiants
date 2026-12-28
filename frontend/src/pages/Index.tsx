@@ -316,7 +316,7 @@ const Index = () => {
           if (!open) setSelectedRequest(null);
         }}
       >
-        <SheetContent side="left" className="w-full max-w-none overflow-y-auto p-0 sm:max-w-[600px]">
+        <SheetContent side="center">
           <SheetHeader className="border-b border-border px-6 py-6 pr-16">
             <SheetTitle className="text-2xl">S’identifier</SheetTitle>
             <SheetDescription className="text-left leading-6">
