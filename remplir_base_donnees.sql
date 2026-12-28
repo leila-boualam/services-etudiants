@@ -252,31 +252,31 @@ INSERT INTO inscrit_module (id_etudiant, id_module, session, note) VALUES
 -- 13. DEMANDES
 -- Colonnes : id_demande, numero_reference, date_demande, type_document, statut, motif, id_etudiant
 -- ============================================================================
-INSERT INTO demande (id_demande, numero_reference, date_demande, type_document, statut, motif, id_etudiant) VALUES
+INSERT INTO demande (id_demande, numero_reference, date_demande, type_document, statut, motif, id_etudiant, id_service) VALUES
 -- Nassima
-(1, 'REQ-2024-001', '2024-09-15 10:00:00', 'attestation_scolarite', 'Traitée', NULL, 1),
-(2, 'REQ-2024-002', '2024-09-16 11:30:00', 'releve_notes', 'Traitée', NULL, 1),
-(3, 'REQ-2024-003', '2024-10-02 10:25:00', 'convention_stage', 'En attente', NULL, 1),
+(1, 'REQ-2024-001', '2024-09-15 10:00:00', 'attestation_scolarite', 'Traitée', NULL, 1, 1),
+(2, 'REQ-2024-002', '2024-09-16 11:30:00', 'releve_notes', 'Traitée', NULL, 1, 1),
+(3, 'REQ-2024-003', '2024-10-02 10:25:00', 'convention_stage', 'En attente', NULL, 1, 2),
 
 -- Maryam
-(4, 'REQ-2024-004', '2024-09-18 09:15:00', 'attestation_scolarite', 'En attente', NULL, 2),
-(5, 'REQ-2024-005', '2024-09-20 14:00:00', 'releve_notes', 'Traitée', NULL, 2),
-(6, 'REQ-2024-006', '2024-09-22 16:45:00', 'attestation_reussite', 'Traitée', NULL, 2),
+(4, 'REQ-2024-004', '2024-09-18 09:15:00', 'attestation_scolarite', 'En attente', NULL, 2, 1),
+(5, 'REQ-2024-005', '2024-09-20 14:00:00', 'releve_notes', 'Traitée', NULL, 2, 1),
+(6, 'REQ-2024-006', '2024-09-22 16:45:00', 'attestation_reussite', 'Traitée', NULL, 2, 1),
 
 -- Samira
-(7, 'REQ-2024-007', '2024-09-14 08:30:00', 'releve_notes', 'Traitée', NULL, 3),
-(8, 'REQ-2024-008', '2024-09-10 12:00:00', 'convention_stage', 'Traitée', NULL, 3),
-(9, 'REQ-2024-009', '2024-09-12 15:20:00', 'attestation_reussite', 'Traitée', NULL, 3),
+(7, 'REQ-2024-007', '2024-09-14 08:30:00', 'releve_notes', 'Traitée', NULL, 3, 1),
+(8, 'REQ-2024-008', '2024-09-10 12:00:00', 'convention_stage', 'Traitée', NULL, 3, 2),
+(9, 'REQ-2024-009', '2024-09-12 15:20:00', 'attestation_reussite', 'Traitée', NULL, 3, 1),
 
 -- Hanane
-(10, 'REQ-2024-010', '2024-09-17 11:10:00', 'attestation_scolarite', 'Traitée', NULL, 4),
-(11, 'REQ-2024-011', '2024-09-19 13:40:00', 'releve_notes', 'Traitée', NULL, 4),
-(12, 'REQ-2024-012', '2024-10-05 14:30:00', 'convention_stage', 'En attente', NULL, 4),
+(10, 'REQ-2024-010', '2024-09-17 11:10:00', 'attestation_scolarite', 'Traitée', NULL, 4, 1),
+(11, 'REQ-2024-011', '2024-09-19 13:40:00', 'releve_notes', 'Traitée', NULL, 4, 1),
+(12, 'REQ-2024-012', '2024-10-05 14:30:00', 'convention_stage', 'En attente', NULL, 4, 2),
 
 -- Leila
-(13, 'REQ-2024-013', '2024-09-08 09:00:00', 'convention_stage', 'Traitée', NULL, 5),
-(14, 'REQ-2024-014', '2024-09-10 10:30:00', 'attestation_reussite', 'Traitée', NULL, 5),
-(15, 'REQ-2024-015', '2024-09-25 09:00:00', 'attestation_scolarite', 'Refusée', 'Frais d\'inscription impayés pour l\'année universitaire en cours.', 5);
+(13, 'REQ-2024-013', '2024-09-08 09:00:00', 'convention_stage', 'Traitée', NULL, 5, 2),
+(14, 'REQ-2024-014', '2024-09-10 10:30:00', 'attestation_reussite', 'Traitée', NULL, 5, 1),
+(15, 'REQ-2024-015', '2024-09-25 09:00:00', 'attestation_scolarite', 'Refusée', 'Frais d\'inscription impayés pour l\'année universitaire en cours.', 5, 1);
 
 -- ============================================================================
 -- 14. TABLES FILLES DES DEMANDES

@@ -19,12 +19,14 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/logo.png";
+import { toast } from "sonner";
 
 const navItems = [
   { path: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { path: "/admin/demandes", label: "Demandes", icon: FileText },
   { path: "/admin/historique", label: "Historique", icon: History },
   { path: "/admin/reclamations", label: "Réclamations", icon: MessageSquare },
+  { path: "/admin/comptes", label: "Comptes des services", icon: Building2, adminOnly: true },
 ];
 
 interface AdminSidebarProps {
@@ -42,10 +44,29 @@ export function AdminSidebar({
   const navigate = useNavigate();
   const { logoutAdmin } = useApp();
 
-  const handleLogout = () => {
-    logoutAdmin();
-    navigate("/");
+  const handleLogout = async () => {
+    try {
+      await logoutAdmin();
+      navigate("/");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "La déconnexion n’a pas abouti.");
+      navigate("/admin/login");
+    }
   };
+
+  const displayName =
+    currentAdmin?.firstName && currentAdmin?.lastName
+      ? `${currentAdmin.firstName} ${currentAdmin.lastName}`
+      : currentAdmin?.name || "Personnel ENSA";
+
+  const serviceTitle = currentAdmin?.role === "ADMIN"
+    ? "Supervision des services"
+    : currentAdmin?.serviceName || "Service";
+
+  const serviceScope =
+    currentAdmin?.role === "ADMIN"
+      ? "Vue globale"
+      : `Périmètre : ${(currentAdmin?.documentTypes ?? []).join(", ") || "aucune demande associée"}`;
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -116,7 +137,7 @@ export function AdminSidebar({
               isCollapsed ? "px-2.5" : "px-4",
             )}
           >
-            {navItems.map((item) => {
+            {navItems.filter((item) => !item.adminOnly || currentAdmin?.role === "ADMIN").map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
               const linkEl = (

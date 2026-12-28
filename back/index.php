@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/Database.php';
 require __DIR__ . '/helpers.php';
+require_once __DIR__ . '/staff_auth.php';
 if (!defined('BACKEND_DIR')) {
     define('BACKEND_DIR', __DIR__);
 }
@@ -11,6 +12,8 @@ require_once __DIR__ . '/handlers/pdf.php';
 require_once __DIR__ . '/handlers/demandes.php';
 require_once __DIR__ . '/handlers/emails.php';
 require_once __DIR__ . '/handlers/reclamations.php';
+require_once __DIR__ . '/handlers/auth.php';
+require_once __DIR__ . '/handlers/accounts.php';
 
 // Charger les dépendances Composer si disponibles
 if (file_exists(__DIR__ . '/vendor/autoload.php')) {
@@ -51,15 +54,25 @@ if (!str_starts_with($path, '/api')) {
     exit;
 }
 
-// CORS headers (également requis pour les réponses PDF lues par le frontend)
-header('Access-Control-Allow-Origin: *');
+// Cookies d'authentification : autoriser uniquement les origines configurées.
+$allowedOrigins = array_filter(array_map(
+    'trim',
+    explode(',', getenv('APP_ALLOWED_ORIGINS') ?: 'http://localhost:5173,http://127.0.0.1:5173,http://localhost,http://127.0.0.1')
+));
+$requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if ($requestOrigin !== '' && in_array($requestOrigin, $allowedOrigins, true)) {
+    header('Access-Control-Allow-Origin: ' . $requestOrigin);
+    header('Access-Control-Allow-Credentials: true');
+    header('Vary: Origin');
+}
 header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
-header('Access-Control-Allow-Credentials: true');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit;
 }
+
+staff_start_session();
 
 try {
     $db = new Database();
@@ -74,6 +87,38 @@ $method = $_SERVER['REQUEST_METHOD'];
 switch (true) {
     case $path === '/api/health':
         send_json(['status' => 'ok', 'timestamp' => time(), 'db' => 'plateforme_demandes']);
+        break;
+
+    case $path === '/api/login' && $method === 'POST':
+        handle_login($pdo);
+        break;
+
+    case $path === '/api/session' && $method === 'GET':
+        handle_current_staff($pdo);
+        break;
+
+    case $path === '/api/logout' && $method === 'POST':
+        handle_logout();
+        break;
+
+    case $path === '/api/admin/accounts' && $method === 'GET':
+        handle_admin_get_accounts($pdo);
+        break;
+
+    case $path === '/api/admin/accounts' && $method === 'POST':
+        handle_admin_create_account($pdo);
+        break;
+
+    case preg_match('#^/api/admin/accounts/([0-9]+)$#', $path, $matches) && $method === 'PUT':
+        handle_admin_update_account($pdo, $matches[1]);
+        break;
+
+    case preg_match('#^/api/admin/accounts/([0-9]+)/password$#', $path, $matches) && $method === 'POST':
+        handle_admin_reset_account_password($pdo, $matches[1]);
+        break;
+
+    case $path === '/api/admin/services' && $method === 'POST':
+        handle_admin_create_service($pdo);
         break;
 
     case $path === '/api/requests' && $method === 'GET':
@@ -118,10 +163,6 @@ switch (true) {
 
     case $path === '/api/students/validate' && $method === 'POST':
         handle_validate_student($pdo);
-        break;
-
-    case $path === '/api/login' && $method === 'POST':
-        handle_login($pdo);
         break;
 
     case $path === '/api/academic-years' && $method === 'GET':
@@ -443,11 +484,17 @@ function handle_create_request(PDO $pdo): void
         }
 
         // Insérer dans demande
+        $service = staff_service_for_document($pdo, $docType);
+        if (!$service) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            send_error('Aucun service associé à ce type de demande.', 409);
+        }
         $stmtIns = $pdo->prepare('
-            INSERT INTO demande (numero_reference, type_document, statut, date_demande, id_etudiant)
-            VALUES (:ref, :type, "En attente", NOW(), :studentId)
+            INSERT INTO demande (numero_reference, type_document, statut, date_demande, id_etudiant, id_service)
+            VALUES (:ref, :type, "En attente", NOW(), :studentId, :service)
         ');
         $stmtIns->execute([
+            ':service' => $service['id_service'],
             ':ref' => $referenceNumber,
             ':type' => $docType,
             ':studentId' => $input['studentId'],
@@ -566,7 +613,7 @@ function handle_create_request(PDO $pdo): void
                 'Date' => date('d/m/Y H:i'),
             ];
             $tableHtml = format_request_details_table($details);
-            $serviceLabel = ($docType === 'convention_stage') ? 'Service des Stages' : 'Service Scolarité';
+            $serviceLabel = htmlspecialchars($service['nom_service'], ENT_QUOTES, 'UTF-8');
             $msgHtml = "<p>Bonjour " . htmlspecialchars($student['prenom'] . ' ' . $student['nom']) . ",</p>"
                      . "<p>Votre demande a été enregistrée avec succès sous la référence <strong>$referenceNumber</strong>.</p>"
                      . $tableHtml
@@ -639,50 +686,6 @@ SQL;
     ]);
 }
 
-function handle_login(PDO $pdo): void
-{
-    $input = json_decode(file_get_contents('php://input'), true);
-    $identifier = trim($input['identifier'] ?? $input['email'] ?? '');
-    $password = (string)($input['password'] ?? '');
-
-    if (empty($identifier) || empty($password)) {
-        send_error('Identifiant et mot de passe requis', 400);
-    }
-
-    $sql = <<<SQL
-SELECT 
-    c.id_compte, c.nom, c.prenom, c.email, c.login, c.password, c.role, c.id_service, c.actif,
-    s.code AS service_code, s.nom_service
-FROM compte c
-LEFT JOIN service s ON s.id_service = c.id_service
-WHERE (c.email = :id OR c.login = :id) AND c.actif = 1
-SQL;
-
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([':id' => $identifier]);
-    $account = $stmt->fetch();
-
-    if (!$account) {
-        send_error('Identifiants incorrects ou compte inactif', 401);
-    }
-
-    if (!password_verify($password, $account['password'])) {
-        send_error('Identifiants incorrects ou compte inactif', 401);
-    }
-
-    send_json([
-        'id' => (string)$account['id_compte'],
-        'email' => $account['email'],
-        'name' => $account['login'],
-        'firstName' => $account['prenom'],
-        'lastName' => $account['nom'],
-        'role' => $account['role'],
-        'serviceId' => $account['id_service'] ? (int)$account['id_service'] : null,
-        'serviceCode' => $account['service_code'],
-        'serviceName' => $account['nom_service'],
-    ]);
-}
-
 // ----------------------------------------------------
 // Handlers Paramètres & Listes
 // ----------------------------------------------------
@@ -719,12 +722,33 @@ function handle_get_supervisors(PDO $pdo): void
 
 function handle_get_services(PDO $pdo): void
 {
-    $stmt = $pdo->query('SELECT * FROM service ORDER BY id_service');
-    send_json($stmt->fetchAll());
+    $stmt = $pdo->query(
+        'SELECT s.id_service, s.code, s.nom_service, dt.type_document
+         FROM service s
+         LEFT JOIN service_document_type dt ON dt.id_service = s.id_service
+         ORDER BY s.nom_service, dt.type_document'
+    );
+    $services = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $id = (int)$row['id_service'];
+        if (!isset($services[$id])) {
+            $services[$id] = [
+                'id_service' => $id,
+                'code' => $row['code'],
+                'nom_service' => $row['nom_service'],
+                'documentTypes' => [],
+            ];
+        }
+        if ($row['type_document'] !== null) {
+            $services[$id]['documentTypes'][] = $row['type_document'];
+        }
+    }
+    send_json(array_values($services));
 }
 
 function handle_get_delay_parameters(PDO $pdo): void
 {
+    staff_require_account($pdo);
     $stmt = $pdo->query('SELECT type_document, delai_jours FROM parametre_delai');
     $rows = $stmt->fetchAll();
     $list = array_map(fn($r) => ['documentType' => $r['type_document'], 'delayDays' => (int)$r['delai_jours']], $rows);
@@ -733,6 +757,7 @@ function handle_get_delay_parameters(PDO $pdo): void
 
 function handle_update_delay_parameter(PDO $pdo): void
 {
+    staff_require_account($pdo, ['ADMIN']);
     $input = json_decode(file_get_contents('php://input'), true);
     if (!isset($input['documentType'], $input['delayDays'])) {
         send_error('Paramètres requis', 400);
@@ -744,6 +769,7 @@ function handle_update_delay_parameter(PDO $pdo): void
 
 function handle_get_stage_parameters(PDO $pdo): void
 {
+    staff_require_account($pdo);
     $stmt = $pdo->query('SELECT * FROM parametre_stage');
     $rows = $stmt->fetchAll();
     $list = array_map(fn($r) => [
@@ -758,6 +784,7 @@ function handle_get_stage_parameters(PDO $pdo): void
 
 function handle_update_stage_parameter(PDO $pdo): void
 {
+    staff_require_account($pdo, ['ADMIN']);
     $input = json_decode(file_get_contents('php://input'), true);
     if (!isset($input['typeStage'], $input['minDurationDays'], $input['maxDurationDays'])) {
         send_error('Paramètres requis', 400);

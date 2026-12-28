@@ -12,6 +12,7 @@ import {
   Complaint,
   Student,
   AdminUser,
+  AdminService,
   ComplaintResult,
 } from "@/types";
 import {
@@ -23,6 +24,10 @@ import {
   updateRequestStatus as updateRequestStatusAPI,
   respondToComplaint as respondToComplaintAPI,
   loginAdmin as loginAdminAPI,
+  getCurrentStaff,
+  logoutAdmin as logoutAdminAPI,
+  getServices as getServicesAPI,
+  ApiError,
 } from "@/lib/api";
 import { mockStudents } from "@/data/mockData";
 
@@ -33,18 +38,18 @@ interface AppContextType {
   allRequests: DocumentRequest[];
   allComplaints: Complaint[];
   students: Student[];
+  services: AdminService[];
 
   // Loading states
   isLoadingRequests: boolean;
   isLoadingComplaints: boolean;
+  isAuthLoading: boolean;
 
   // Auth & Rôles
   isAdminLoggedIn: boolean;
   currentAdmin: AdminUser | null;
-  adminServiceFilter: "ALL" | "SCOLARITE" | "CONVENTION_STAGE";
-  setAdminServiceFilter: (
-    filter: "ALL" | "SCOLARITE" | "CONVENTION_STAGE",
-  ) => void;
+  adminServiceFilter: "ALL" | string;
+  setAdminServiceFilter: (filter: "ALL" | string) => void;
 
   // Actions
   addRequest: (
@@ -53,7 +58,6 @@ interface AppContextType {
   updateRequestStatus: (
     id: string,
     status: "accepted" | "rejected",
-    adminId?: string,
     rejectionReason?: string,
   ) => Promise<{
     ok: boolean;
@@ -66,11 +70,10 @@ interface AppContextType {
   respondToComplaint: (
     id: string,
     response: string,
-    adminId?: string,
     resultat?: ComplaintResult,
   ) => Promise<void>;
   loginAdmin: (identifier: string, password: string) => Promise<AdminUser>;
-  logoutAdmin: () => void;
+  logoutAdmin: () => Promise<void>;
   validateStudent: (
     email: string,
     apogee: string,
@@ -82,40 +85,53 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const ADMIN_STORAGE_KEY = "admin";
-
-function readStoredAdmin(): AdminUser | null {
-  try {
-    const raw = localStorage.getItem(ADMIN_STORAGE_KEY);
-    if (!raw) return null;
-    const u = JSON.parse(raw);
-    if (u && (u.role === "ADMIN" || u.role === "AGENT")) return u as AdminUser;
-  } catch {
-    /* ignoré */
-  }
-  localStorage.removeItem(ADMIN_STORAGE_KEY);
-  return null;
-}
+const AUTH_CHANGE_STORAGE_KEY = "staff-auth-change";
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(() =>
-    readStoredAdmin(),
-  );
+  const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
   const isAdminLoggedIn = currentAdmin !== null;
-  const [adminServiceFilter, setAdminServiceFilter] = useState<
-    "ALL" | "SCOLARITE" | "CONVENTION_STAGE"
-  >("ALL");
+  const [adminServiceFilter, setAdminServiceFilter] = useState<"ALL" | string>("ALL");
   const [students] = useState<Student[]>(mockStudents);
 
-  // Synchronisation entre onglets (connexion / déconnexion)
+  // The server session is authoritative; local storage only signals changes between tabs.
   useEffect(() => {
+    let cancelled = false;
+    const refreshSession = () => {
+      getCurrentStaff()
+        .then((user) => {
+          if (!cancelled) setCurrentAdmin(user);
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          if (!(error instanceof ApiError && error.status === 401)) {
+            console.error("Erreur lors de la vérification de la session:", error);
+          }
+          setCurrentAdmin(null);
+        })
+        .finally(() => {
+          if (!cancelled) setIsAuthLoading(false);
+        });
+    };
+    refreshSession();
+
     const onStorage = (e: StorageEvent) => {
-      if (e.key === ADMIN_STORAGE_KEY) setCurrentAdmin(readStoredAdmin());
+      if (e.key === AUTH_CHANGE_STORAGE_KEY) refreshSession();
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
+
+  const { data: services = [] } = useQuery({
+    queryKey: ["services"],
+    queryFn: getServicesAPI,
+    enabled: isAdminLoggedIn,
+    staleTime: 60000,
+  });
 
   // Fetch raw requests from API
   const {
@@ -124,8 +140,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     refetch: refetchRequests,
     error: requestsError,
   } = useQuery({
-    queryKey: ["requests"],
+    queryKey: ["requests", currentAdmin?.id],
     queryFn: () => getRequests(),
+    enabled: isAdminLoggedIn,
     refetchInterval: 30000,
     retry: 2,
     retryDelay: 1000,
@@ -144,8 +161,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     refetch: refetchComplaints,
     error: complaintsError,
   } = useQuery({
-    queryKey: ["complaints"],
+    queryKey: ["complaints", currentAdmin?.id],
     queryFn: () => getComplaints(),
+    enabled: isAdminLoggedIn,
     refetchInterval: 30000,
     retry: 2,
     retryDelay: 1000,
@@ -162,82 +180,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Séparation stricte des responsabilités par acteur (Rapport de Conception - Pages 2, 3, 9, 13)
   const requests = useMemo(() => {
-    if (!currentAdmin) return rawRequests;
-    if (currentAdmin.role === "ADMIN") {
-      // L'administrateur supervise les deux services
-      if (adminServiceFilter === "SCOLARITE") {
-        return rawRequests.filter(
-          (r) =>
-            r.serviceCode === "SCOLARITE" ||
-            r.documentType !== "convention_stage",
-        );
-      }
-      if (adminServiceFilter === "CONVENTION_STAGE") {
-        return rawRequests.filter(
-          (r) =>
-            r.serviceCode === "CONVENTION_STAGE" ||
-            r.documentType === "convention_stage",
-        );
-      }
-      return rawRequests;
-    }
-    if (currentAdmin.role === "AGENT") {
-      if (currentAdmin.serviceCode === "CONVENTION_STAGE") {
-        // Le service des stages traite seulement les demandes de stages
-        return rawRequests.filter(
-          (r) =>
-            r.serviceCode === "CONVENTION_STAGE" ||
-            r.documentType === "convention_stage",
-        );
-      }
-      if (currentAdmin.serviceCode === "SCOLARITE") {
-        // Le service scolarité traite les autres demandes
-        return rawRequests.filter(
-          (r) =>
-            r.serviceCode === "SCOLARITE" ||
-            r.documentType !== "convention_stage",
-        );
-      }
-    }
-    return rawRequests;
+    if (currentAdmin?.role !== "ADMIN" || adminServiceFilter === "ALL") return rawRequests;
+    return rawRequests.filter((request) => request.serviceCode === adminServiceFilter);
   }, [rawRequests, currentAdmin, adminServiceFilter]);
 
   const complaints = useMemo(() => {
-    if (!currentAdmin) return rawComplaints;
-    if (currentAdmin.role === "ADMIN") {
-      if (adminServiceFilter === "SCOLARITE") {
-        return rawComplaints.filter(
-          (c) =>
-            c.serviceCode === "SCOLARITE" ||
-            c.documentType !== "convention_stage",
-        );
-      }
-      if (adminServiceFilter === "CONVENTION_STAGE") {
-        return rawComplaints.filter(
-          (c) =>
-            c.serviceCode === "CONVENTION_STAGE" ||
-            c.documentType === "convention_stage",
-        );
-      }
-      return rawComplaints;
-    }
-    if (currentAdmin.role === "AGENT") {
-      if (currentAdmin.serviceCode === "CONVENTION_STAGE") {
-        return rawComplaints.filter(
-          (c) =>
-            c.serviceCode === "CONVENTION_STAGE" ||
-            c.documentType === "convention_stage",
-        );
-      }
-      if (currentAdmin.serviceCode === "SCOLARITE") {
-        return rawComplaints.filter(
-          (c) =>
-            c.serviceCode === "SCOLARITE" ||
-            c.documentType !== "convention_stage",
-        );
-      }
-    }
-    return rawComplaints;
+    if (currentAdmin?.role !== "ADMIN" || adminServiceFilter === "ALL") return rawComplaints;
+    return rawComplaints.filter((complaint) => complaint.serviceCode === adminServiceFilter);
   }, [rawComplaints, currentAdmin, adminServiceFilter]);
 
   // Create request mutation
@@ -263,14 +212,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     mutationFn: ({
       id,
       status,
-      adminId,
       rejectionReason,
     }: {
       id: string;
       status: "accepted" | "rejected";
-      adminId?: string;
       rejectionReason?: string;
-    }) => updateRequestStatusAPI(id, status, adminId, rejectionReason),
+    }) => updateRequestStatusAPI(id, status, rejectionReason),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["requests"] });
       await queryClient.refetchQueries({ queryKey: ["requests"] });
@@ -282,14 +229,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     mutationFn: ({
       id,
       response,
-      adminId,
       resultat,
     }: {
       id: string;
       response: string;
-      adminId?: string;
       resultat?: ComplaintResult;
-    }) => respondToComplaintAPI(id, response, adminId, resultat),
+    }) => respondToComplaintAPI(id, response, resultat),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["complaints"] });
       await queryClient.refetchQueries({ queryKey: ["complaints"] });
@@ -343,15 +288,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const updateRequestStatus = async (
     id: string,
     status: "accepted" | "rejected",
-    adminId?: string,
     rejectionReason?: string,
   ) => {
     try {
       return await updateRequestStatusMutation.mutateAsync({
         id,
         status,
-        adminId:
-          adminId || (currentAdmin?.id ? String(currentAdmin.id) : undefined),
         rejectionReason,
       });
     } catch (error) {
@@ -383,15 +325,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const respondToComplaint = async (
     id: string,
     response: string,
-    adminId?: string,
     resultat?: ComplaintResult,
   ) => {
     try {
       await respondToComplaintMutation.mutateAsync({
         id,
         response,
-        adminId:
-          adminId || (currentAdmin?.id ? String(currentAdmin.id) : undefined),
         resultat,
       });
     } catch (error) {
@@ -406,14 +345,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   ): Promise<AdminUser> => {
     const admin = await loginAdminAPI(identifier, password); // lève LoginError en cas d'échec
     setCurrentAdmin(admin);
-    localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(admin));
+    setIsAuthLoading(false);
+    queryClient.invalidateQueries({ queryKey: ["requests"] });
+    queryClient.invalidateQueries({ queryKey: ["complaints"] });
+    try {
+      localStorage.setItem(AUTH_CHANGE_STORAGE_KEY, String(Date.now()));
+    } catch {
+      // Session authentication does not depend on local storage.
+    }
     return admin;
   };
 
-  const logoutAdmin = () => {
-    setCurrentAdmin(null);
-    setAdminServiceFilter("ALL");
-    localStorage.removeItem(ADMIN_STORAGE_KEY);
+  const logoutAdmin = async () => {
+    try {
+      await logoutAdminAPI();
+    } finally {
+      setCurrentAdmin(null);
+      setAdminServiceFilter("ALL");
+      queryClient.removeQueries({ queryKey: ["requests"] });
+      queryClient.removeQueries({ queryKey: ["complaints"] });
+      try {
+        localStorage.setItem(AUTH_CHANGE_STORAGE_KEY, String(Date.now()));
+      } catch {
+        // Session authentication does not depend on local storage.
+      }
+    }
   };
 
   const validateStudent = async (
@@ -438,8 +394,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         allRequests: rawRequests,
         allComplaints: rawComplaints,
         students,
+        services,
         isLoadingRequests,
         isLoadingComplaints,
+        isAuthLoading,
         isAdminLoggedIn,
         currentAdmin,
         adminServiceFilter,

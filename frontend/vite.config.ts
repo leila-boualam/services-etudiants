@@ -18,7 +18,7 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
         rewrite: (path) =>
-          `/services-etudiants/back/index.php${path}`,
+          `/projet_LG/old_LG_scolarite/back/index.php${path}`,
         // Logs pour le débogage (désactivé par défaut, activer si nécessaire)
         // configure: (proxy, options) => {
         //   proxy.on('error', (err, req, res) => {

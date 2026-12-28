@@ -31,13 +31,7 @@ export default function AdminHistorique() {
 
   const availableDocumentTypes = useMemo(() => {
     if (currentAdmin?.role !== "AGENT") return allDocumentTypes;
-    return currentAdmin.serviceCode === "CONVENTION_STAGE"
-      ? (["convention_stage"] as Exclude<DocumentType, "reclamation">[])
-      : ([
-          "attestation_scolarite",
-          "attestation_reussite",
-          "releve_notes",
-        ] as Exclude<DocumentType, "reclamation">[]);
+    return currentAdmin.documentTypes ?? [];
   }, [currentAdmin]);
 
   // Filter out reclamation from requests and only show accepted and rejected requests in history, sorted by date (newest first)

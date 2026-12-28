@@ -28,5 +28,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+<<<<<<< HEAD
+=======
 
 vite.config.ts
+>>>>>>> 1f935ce9d5b157fbd22fb3ca35be8ea9d6c4bcfe
