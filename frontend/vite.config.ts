@@ -14,7 +14,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: "http://localhost:8080/LG/back",
+        target: "http://localhost",
         changeOrigin: true,
         secure: false,
         rewrite: (path) => `/services-etudiants/back/index.php${path}`,
