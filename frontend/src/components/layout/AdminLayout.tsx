@@ -29,11 +29,24 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     });
   };
 
+  const handleNavigate = () => {
+    setIsCollapsed((prev) => {
+      if (prev) return prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, "true");
+      } catch {
+        /* ignoré */
+      }
+      return true;
+    });
+  };
+
   return (
     <div className="admin-theme min-h-screen bg-background text-foreground">
       <AdminSidebar
         isCollapsed={isCollapsed}
         onToggleCollapse={handleToggleCollapse}
+        onNavigate={handleNavigate}
       />
       <main
         className={cn(

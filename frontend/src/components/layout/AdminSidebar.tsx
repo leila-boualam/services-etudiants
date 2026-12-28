@@ -30,11 +30,13 @@ const navItems = [
 interface AdminSidebarProps {
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
+  onNavigate?: () => void;
 }
 
 export function AdminSidebar({
   isCollapsed = false,
   onToggleCollapse,
+  onNavigate,
 }: AdminSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -121,6 +123,7 @@ export function AdminSidebar({
                 <Link
                   key={item.path}
                   to={item.path}
+                  onClick={onNavigate}
                   className={cn(
                     "flex items-center rounded-full py-2.5 text-sm font-semibold transition-colors duration-200",
                     isCollapsed ? "justify-center px-2" : "gap-3 px-4",
