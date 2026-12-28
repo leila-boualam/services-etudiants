@@ -26,6 +26,7 @@ import {
   documentTypeLabels,
   Student,
   ComplaintNature,
+  StageParameter,
   StageType,
 } from "@/types";
 import {
@@ -34,6 +35,7 @@ import {
 } from "@/data/mockData";
 import {
   getAcademicYears,
+  getStageParameters,
   getSupervisors,
   getStudentAcademicHistory,
   getStudentDemands,
@@ -65,6 +67,46 @@ const baseSchema = z.object({
     "reclamation",
   ]),
 });
+
+function getWholeCalendarMonthDuration(
+  startValue?: string,
+  endValue?: string,
+): number | null {
+  const datePattern = /^(\d{4})-(\d{2})-(\d{2})$/;
+  const startMatch = startValue?.match(datePattern);
+  const endMatch = endValue?.match(datePattern);
+  if (!startMatch || !endMatch) return null;
+
+  const [, startYearValue, startMonthValue, startDayValue] = startMatch;
+  const [, endYearValue, endMonthValue, endDayValue] = endMatch;
+  const startYear = Number(startYearValue);
+  const startMonth = Number(startMonthValue);
+  const startDay = Number(startDayValue);
+  const endYear = Number(endYearValue);
+  const endMonth = Number(endMonthValue);
+  const endDay = Number(endDayValue);
+
+  const startDate = new Date(startYear, startMonth - 1, startDay);
+  const endDate = new Date(endYear, endMonth - 1, endDay);
+  if (
+    startDate.getFullYear() !== startYear ||
+    startDate.getMonth() !== startMonth - 1 ||
+    startDate.getDate() !== startDay ||
+    endDate.getFullYear() !== endYear ||
+    endDate.getMonth() !== endMonth - 1 ||
+    endDate.getDate() !== endDay
+  ) {
+    return null;
+  }
+
+  const months =
+    (endYear - startYear) * 12 + (endMonth - startMonth);
+  if (months < 1) return null;
+
+  const lastDayOfEndMonth = new Date(endYear, endMonth, 0).getDate();
+  const expectedEndDay = Math.min(startDay, lastDayOfEndMonth);
+  return endDay === expectedEndDay ? months : null;
+}
 
 const extendedSchema = baseSchema
   .extend({
@@ -273,6 +315,19 @@ const extendedSchema = baseSchema
         });
       }
 
+      if (
+        data.stageStartDate &&
+        data.stageEndDate &&
+        data.stageEndDate > data.stageStartDate &&
+        getWholeCalendarMonthDuration(data.stageStartDate, data.stageEndDate) === null
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "La période doit correspondre à un nombre entier de mois",
+          path: ["stageEndDate"],
+        });
+      }
+
       if (data.indemnity) {
         const amount = Number(data.indemnity);
         if (
@@ -336,6 +391,7 @@ export function UnifiedRequestForm({
   const [academicSupervisors, setAcademicSupervisors] = useState<string[]>(
     defaultAcademicSupervisors,
   );
+  const [stageParameters, setStageParameters] = useState<StageParameter[]>([]);
   const [studentHistory, setStudentHistory] = useState<StudentHistory[]>([]);
   const [studentDemands, setStudentDemands] = useState<StudentDemand[]>([]);
   const [isLoadingStudentDemands, setIsLoadingStudentDemands] = useState(false);
@@ -357,6 +413,7 @@ export function UnifiedRequestForm({
     handleSubmit,
     watch,
     setValue,
+    setError,
     reset,
     formState: { errors },
   } = useForm<FormData>({
@@ -375,6 +432,7 @@ export function UnifiedRequestForm({
   const documentType = watch("documentType") as DocumentType;
   const relatedRequestNumber = watch("relatedRequestNumber");
   const nature = watch("nature");
+  const stageType = watch("stageType");
   const stageStartDate = watch("stageStartDate");
   const todayDate = getLocalDateInputValue();
   const minimumStageEndDate =
@@ -383,6 +441,15 @@ export function UnifiedRequestForm({
     .map((error) => error?.message)
     .filter((message): message is string => typeof message === "string");
   const availableSemesters = getSemestersForLevel(verifiedStudent?.niveau);
+  const stageParameter = stageParameters.find(
+    (parameter) => parameter.typeStage === stageType,
+  );
+  const stageDurationMinMonths = stageParameter
+    ? Math.ceil(stageParameter.minDurationDays / 30)
+    : undefined;
+  const stageDurationMaxMonths = stageParameter
+    ? Math.floor(stageParameter.maxDurationDays / 30)
+    : undefined;
   const claimableDemands = studentDemands.filter((demand) => demand.claim.allowed);
   const selectedDemand = claimableDemands.find(
     (demand) => demand.referenceNumber === relatedRequestNumber,
@@ -494,11 +561,16 @@ export function UnifiedRequestForm({
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [years, sups] = await Promise.all([
+        const [years, sups, stageRules] = await Promise.all([
           getAcademicYears().catch(() => defaultAcademicYears),
           getSupervisors().catch(() => defaultAcademicSupervisors),
+          getStageParameters().catch((error) => {
+            console.error("Erreur lors du chargement des durées de stage", error);
+            return [];
+          }),
         ]);
         setAcademicYears(years);
+        setStageParameters(stageRules);
         setAcademicSupervisors(
           Array.isArray(sups) && typeof sups[0] === "string"
             ? (sups as string[])
@@ -515,6 +587,34 @@ export function UnifiedRequestForm({
     if (!verifiedStudent) {
       toast.error("Veuillez d'abord vérifier vos informations");
       return;
+    }
+
+    if (data.documentType === "convention_stage") {
+      const monthDuration = getWholeCalendarMonthDuration(
+        data.stageStartDate,
+        data.stageEndDate,
+      );
+      const rules = stageParameters.find(
+        (parameter) => parameter.typeStage === data.stageType,
+      );
+      if (monthDuration === null) {
+        setError("stageEndDate", {
+          type: "validate",
+          message: "La période doit correspondre à un nombre entier de mois",
+        });
+        return;
+      }
+      if (rules) {
+        const minMonths = Math.ceil(rules.minDurationDays / 30);
+        const maxMonths = Math.floor(rules.maxDurationDays / 30);
+        if (monthDuration < minMonths || monthDuration > maxMonths) {
+          setError("stageEndDate", {
+            type: "validate",
+            message: `Pour ce type de stage, la durée doit être comprise entre ${minMonths} et ${maxMonths} mois`,
+          });
+          return;
+        }
+      }
     }
 
     setIsSubmitting(true);
@@ -720,6 +820,13 @@ export function UnifiedRequestForm({
                   </p>
                 )}
               </div>
+              {stageDurationMinMonths !== undefined &&
+                stageDurationMaxMonths !== undefined && (
+                  <p className="text-xs text-muted-foreground">
+                    Durée autorisée pour ce type de stage : de{" "}
+                    {stageDurationMinMonths} à {stageDurationMaxMonths} mois.
+                  </p>
+                )}
 
               <div className="space-y-2">
                 <Label htmlFor="apogee">N° Apogée *</Label>

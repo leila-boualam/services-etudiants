@@ -341,6 +341,49 @@ function handle_create_request(PDO $pdo): void
         if ($startDate < new DateTimeImmutable('today')) {
             send_error('La date de début du stage ne peut pas être dans le passé.', 400);
         }
+
+        $monthDuration =
+            ((int)$endDate->format('Y') - (int)$startDate->format('Y')) * 12
+            + ((int)$endDate->format('n') - (int)$startDate->format('n'));
+        $targetMonthIndex = (int)$startDate->format('n') - 1 + $monthDuration;
+        $targetYear = (int)$startDate->format('Y') + intdiv($targetMonthIndex, 12);
+        $targetMonth = ($targetMonthIndex % 12) + 1;
+        $targetMonthStart = new DateTimeImmutable(
+            sprintf('%04d-%02d-01', $targetYear, $targetMonth)
+        );
+        $expectedEndDate = sprintf(
+            '%04d-%02d-%02d',
+            $targetYear,
+            $targetMonth,
+            min((int)$startDate->format('j'), (int)$targetMonthStart->format('t'))
+        );
+        if ($monthDuration < 1 || $endDate->format('Y-m-d') !== $expectedEndDate) {
+            send_error('La durée doit correspondre à un nombre entier de mois.', 400);
+        }
+
+        $stmtDurationRules = $pdo->prepare(
+            'SELECT duree_min_jours, duree_max_jours FROM parametre_stage WHERE type_stage = :type'
+        );
+        $stmtDurationRules->execute([':type' => $input['stageType']]);
+        $durationRules = $stmtDurationRules->fetch();
+        if (!$durationRules) {
+            send_error('Les règles de durée de ce type de stage sont indisponibles.', 500);
+        }
+        $minDurationMonths = max(1, (int)ceil((int)$durationRules['duree_min_jours'] / 30));
+        $maxDurationMonths = (int)floor((int)$durationRules['duree_max_jours'] / 30);
+        if ($minDurationMonths > $maxDurationMonths) {
+            send_error('Les paramètres de durée ne permettent aucun nombre entier de mois.', 500);
+        }
+        if ($monthDuration < $minDurationMonths || $monthDuration > $maxDurationMonths) {
+            send_error(
+                'La durée doit être comprise entre '
+                . $minDurationMonths
+                . ' et '
+                . $maxDurationMonths
+                . ' mois pour ce type de stage.',
+                400
+            );
+        }
     }
 
     if ($docType === 'releve_notes') {
