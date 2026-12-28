@@ -174,7 +174,7 @@ switch (true) {
 function handle_create_request(PDO $pdo): void
 {
     $input = json_decode(file_get_contents('php://input'), true);
-    if (json_last_error() !== JSON_ERROR_NONE) {
+    if (json_last_error() !== JSON_ERROR_NONE || !is_array($input)) {
         send_error('Invalid JSON', 400);
     }
 
@@ -207,9 +207,111 @@ function handle_create_request(PDO $pdo): void
         send_error('Type de document non valide: ' . $input['documentType'], 400);
     }
 
+    $requiredFieldsByType = [
+        'attestation_reussite' => [
+            'academicYear' => ['Année universitaire', 9],
+        ],
+        'releve_notes' => [
+            'academicYear' => ['Année universitaire', 9],
+        ],
+        'convention_stage' => [
+            'stageType' => ['Type de stage', 20],
+            'stageSubject' => ['Sujet du stage', 255],
+            'companyName' => ['Nom de l’entreprise', 150],
+            'companyAddress' => ['Adresse de l’entreprise', 255],
+            'companyCityCountry' => ['Ville et pays de l’entreprise', 100],
+            'supervisorName' => ['Nom du représentant légal', 150],
+            'supervisorEmail' => ['E-mail du représentant légal', 150],
+            'supervisorPhone' => ['Téléphone du représentant légal', 20],
+            'tutorName' => ['Nom du tuteur', 150],
+        ],
+    ];
+    foreach ($requiredFieldsByType[$docType] ?? [] as $field => [$label, $maxLength]) {
+        $value = $input[$field] ?? null;
+        if (!is_string($value) || trim($value) === '') {
+            send_error($label . ' est obligatoire.', 400);
+        }
+        $input[$field] = trim($value);
+        if (mb_strlen($input[$field]) > $maxLength) {
+            send_error($label . ' ne doit pas dépasser ' . $maxLength . ' caractères.', 400);
+        }
+    }
+
+    if (in_array($docType, ['attestation_reussite', 'releve_notes'], true)) {
+        $yearMatch = [];
+        if (
+            !preg_match('/^(\d{4})-(\d{4})$/D', $input['academicYear'], $yearMatch)
+            || (int)$yearMatch[2] !== (int)$yearMatch[1] + 1
+        ) {
+            send_error('Veuillez renseigner une année universitaire valide.', 400);
+        }
+    }
+
+    if ($docType === 'attestation_scolarite') {
+        $copies = $input['copiesCount'] ?? 1;
+        if ($copies === '' || $copies === null) {
+            $copies = 1;
+        }
+        if (!is_string($copies) && !is_int($copies)) {
+            send_error('Le nombre d’exemplaires doit être un entier entre 1 et 10.', 400);
+        }
+        $copies = filter_var($copies, FILTER_VALIDATE_INT);
+        if ($copies === false || $copies < 1 || $copies > 10) {
+            send_error('Le nombre d’exemplaires doit être un entier entre 1 et 10.', 400);
+        }
+        $input['copiesCount'] = $copies;
+
+        if (isset($input['targetOrganization'])) {
+            if (!is_string($input['targetOrganization'])) {
+                send_error('L’organisme destinataire n’est pas valide.', 400);
+            }
+            if (mb_strlen(trim($input['targetOrganization'])) > 150) {
+                send_error('L’organisme destinataire ne doit pas dépasser 150 caractères.', 400);
+            }
+        }
+    }
+
     $stageStartDate = null;
     $stageEndDate = null;
     if ($docType === 'convention_stage') {
+        if (!in_array($input['stageType'], ['Initiation', 'Technique', 'PFA', 'PFE'], true)) {
+            send_error('Veuillez sélectionner un type de stage valide.', 400);
+        }
+        if (!filter_var($input['supervisorEmail'], FILTER_VALIDATE_EMAIL)) {
+            send_error('L’e-mail du représentant légal n’est pas valide.', 400);
+        }
+        foreach ([
+            'companySector' => ['Secteur d’activité', 100],
+            'tutorFunction' => ['Fonction du tuteur', 100],
+        ] as $field => [$label, $maxLength]) {
+            if (isset($input[$field])) {
+                if (!is_string($input[$field])) {
+                    send_error($label . ' n’est pas valide.', 400);
+                }
+                if (mb_strlen(trim($input[$field])) > $maxLength) {
+                    send_error($label . ' ne doit pas dépasser ' . $maxLength . ' caractères.', 400);
+                }
+            }
+        }
+        $phoneDigits = preg_replace('/\D+/', '', $input['supervisorPhone']);
+        if (
+            !preg_match('/^[+0-9().\s-]+$/D', $input['supervisorPhone'])
+            || strlen($phoneDigits) < 9
+            || strlen($phoneDigits) > 15
+        ) {
+            send_error('Veuillez saisir un numéro de téléphone valide.', 400);
+        }
+        if (isset($input['indemnity']) && $input['indemnity'] !== '') {
+            if (
+                !is_numeric($input['indemnity'])
+                || !is_finite((float)$input['indemnity'])
+                || (float)$input['indemnity'] < 0
+                || (float)$input['indemnity'] > 99999999.99
+            ) {
+                send_error('L’indemnité doit être un montant positif valide.', 400);
+            }
+        }
+
         $stageStartDate = $input['stageStartDate'] ?? null;
         $stageEndDate = $input['stageEndDate'] ?? null;
         $datePattern = '/^\d{4}-\d{2}-\d{2}$/D';
@@ -235,6 +337,9 @@ function handle_create_request(PDO $pdo): void
         }
         if ($endDate <= $startDate) {
             send_error('La date de fin doit être après la date de début.', 400);
+        }
+        if ($startDate < new DateTimeImmutable('today')) {
+            send_error('La date de début du stage ne peut pas être dans le passé.', 400);
         }
     }
 

@@ -52,11 +52,11 @@ import {
 import { debounce } from "@/lib/utils";
 
 const baseSchema = z.object({
-  email: z.string().email("Format d'email invalide"),
+  email: z.string().email("Format d'email invalide").max(150, "L'adresse email est trop longue"),
   apogee: z
     .string()
     .regex(/^\d{8}$/, "Le numéro Apogée doit contenir exactement 8 chiffres"),
-  cin: z.string().min(1, "Le CIN est obligatoire"),
+  cin: z.string().trim().min(1, "Le CIN est obligatoire").max(20, "Le CIN est trop long"),
   documentType: z.enum([
     "attestation_scolarite",
     "attestation_reussite",
@@ -159,7 +159,144 @@ const extendedSchema = baseSchema
       message: "La date de fin doit être après la date de début",
       path: ["stageEndDate"],
     },
-  );
+  )
+  .superRefine((data, ctx) => {
+    const validateText = (
+      value: string | undefined,
+      field: string,
+      label: string,
+      maxLength: number,
+      required = true,
+    ) => {
+      const trimmed = value?.trim() ?? "";
+      if (!trimmed) {
+        if (required) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `${label} est obligatoire`,
+            path: [field],
+          });
+        }
+        return;
+      }
+      if (trimmed.length > maxLength) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `${label} ne doit pas dépasser ${maxLength} caractères`,
+          path: [field],
+        });
+      }
+    };
+
+    if (
+      data.documentType === "attestation_reussite" ||
+      data.documentType === "releve_notes"
+    ) {
+      validateText(data.academicYear, "academicYear", "L'année universitaire", 9);
+      const yearMatch = data.academicYear?.match(/^(\d{4})-(\d{4})$/);
+      if (
+        data.academicYear &&
+        (!yearMatch || Number(yearMatch[2]) !== Number(yearMatch[1]) + 1)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Veuillez sélectionner une année universitaire valide",
+          path: ["academicYear"],
+        });
+      }
+    }
+
+    if (data.documentType === "attestation_scolarite") {
+      validateText(data.targetOrganization, "targetOrganization", "L'organisme destinataire", 150, false);
+      if (data.copiesCount) {
+        const copies = Number(data.copiesCount);
+        if (!Number.isInteger(copies) || copies < 1 || copies > 10) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Le nombre d'exemplaires doit être un entier entre 1 et 10",
+            path: ["copiesCount"],
+          });
+        }
+      }
+    }
+
+    if (data.documentType === "reclamation") {
+      validateText(data.nature, "nature", "La nature de la réclamation", 50);
+      validateText(data.reclamationSubject, "reclamationSubject", "L'objet", 100);
+      validateText(data.reclamationMessage, "reclamationMessage", "La description", 1000);
+      if (
+        data.reclamationMessage &&
+        data.reclamationMessage.trim().length < 10
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "La description doit contenir au moins 10 caractères",
+          path: ["reclamationMessage"],
+        });
+      }
+    }
+
+    if (data.documentType === "convention_stage") {
+      validateText(data.stageType, "stageType", "Le type de stage", 20);
+      validateText(data.stageSubject, "stageSubject", "Le sujet du stage", 255);
+      validateText(data.companyName, "companyName", "Le nom de l'entreprise", 150);
+      validateText(data.companySector, "companySector", "Le secteur d'activité", 100, false);
+      validateText(data.companyAddress, "companyAddress", "L'adresse de l'entreprise", 255);
+      validateText(data.companyCityCountry, "companyCityCountry", "La ville et le pays", 100);
+      validateText(data.supervisorName, "supervisorName", "Le nom du représentant légal", 150);
+      validateText(data.supervisorEmail, "supervisorEmail", "L'email du représentant légal", 150);
+      validateText(data.supervisorPhone, "supervisorPhone", "Le téléphone du représentant légal", 20);
+      validateText(data.tutorName, "tutorName", "Le nom du tuteur", 150);
+      validateText(data.tutorFunction, "tutorFunction", "La fonction du tuteur", 100, false);
+
+      const phone = data.supervisorPhone?.trim() ?? "";
+      const phoneDigits = phone.replace(/\D/g, "").length;
+      if (
+        phone &&
+        (!/^[+0-9().\s-]+$/.test(phone) || phoneDigits < 9 || phoneDigits > 15)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Veuillez saisir un numéro de téléphone valide",
+          path: ["supervisorPhone"],
+        });
+      }
+
+      if (
+        data.stageStartDate &&
+        data.stageStartDate < getLocalDateInputValue()
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "La date de début du stage ne peut pas être dans le passé",
+          path: ["stageStartDate"],
+        });
+      }
+
+      if (data.indemnity) {
+        const amount = Number(data.indemnity);
+        if (
+          !Number.isFinite(amount) ||
+          amount < 0 ||
+          amount > 99999999.99 ||
+          !/^\d+(?:\.\d{1,2})?$/.test(data.indemnity)
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "L'indemnité doit être un montant positif avec au plus deux décimales",
+            path: ["indemnity"],
+          });
+        }
+      }
+    }
+  });
+
+function getLocalDateInputValue(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 type FormData = z.infer<typeof extendedSchema>;
 
@@ -238,6 +375,13 @@ export function UnifiedRequestForm({
   const documentType = watch("documentType") as DocumentType;
   const relatedRequestNumber = watch("relatedRequestNumber");
   const nature = watch("nature");
+  const stageStartDate = watch("stageStartDate");
+  const todayDate = getLocalDateInputValue();
+  const minimumStageEndDate =
+    stageStartDate && stageStartDate > todayDate ? stageStartDate : todayDate;
+  const formErrorMessages = Object.values(errors)
+    .map((error) => error?.message)
+    .filter((message): message is string => typeof message === "string");
   const availableSemesters = getSemestersForLevel(verifiedStudent?.niveau);
   const claimableDemands = studentDemands.filter((demand) => demand.claim.allowed);
   const selectedDemand = claimableDemands.find(
@@ -508,6 +652,20 @@ export function UnifiedRequestForm({
           onSubmit={handleSubmit(onSubmit)}
           className={compact ? "space-y-4" : "space-y-6"}
         >
+          {formErrorMessages.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+            >
+              <p className="font-semibold">Veuillez corriger les champs suivants :</p>
+              <ul className="mt-2 list-inside list-disc space-y-1">
+                {formErrorMessages.map((message, index) => (
+                  <li key={`${message}-${index}`}>{message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Identification Étudiant */}
           <div className="space-y-4">
             {!compact && (
@@ -814,7 +972,9 @@ export function UnifiedRequestForm({
                   <div className="space-y-2">
                     <Label>Année universitaire *</Label>
                     <Select
-                      onValueChange={(value) => setValue("academicYear", value)}
+                      onValueChange={(value) =>
+                        setValue("academicYear", value, { shouldValidate: true })
+                      }
                     >
                       <SelectTrigger className="bg-background">
                         <SelectValue placeholder="Sélectionner l'année" />
@@ -882,7 +1042,9 @@ export function UnifiedRequestForm({
                       <Select
                         defaultValue="Technique"
                         onValueChange={(val) =>
-                          setValue("stageType", val as StageType)
+                          setValue("stageType", val as StageType, {
+                            shouldValidate: true,
+                          })
                         }
                       >
                         <SelectTrigger className="bg-background">
@@ -992,7 +1154,11 @@ export function UnifiedRequestForm({
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div className="space-y-2">
                       <Label>Date de début *</Label>
-                      <Input type="date" {...register("stageStartDate")} />
+                      <Input
+                        type="date"
+                        min={todayDate}
+                        {...register("stageStartDate")}
+                      />
                       {errors.stageStartDate && (
                         <p className="text-xs text-destructive">
                           {errors.stageStartDate.message}
@@ -1001,7 +1167,11 @@ export function UnifiedRequestForm({
                     </div>
                     <div className="space-y-2">
                       <Label>Date de fin *</Label>
-                      <Input type="date" {...register("stageEndDate")} />
+                      <Input
+                        type="date"
+                        min={minimumStageEndDate}
+                        {...register("stageEndDate")}
+                      />
                       {errors.stageEndDate && (
                         <p className="text-xs text-destructive">
                           {errors.stageEndDate.message}
