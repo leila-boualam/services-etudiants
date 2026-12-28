@@ -1,7 +1,14 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { ComplaintsTable, ComplaintDetail } from "@/components/admin/ComplaintsTable";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 type Filter = "all" | "open" | "escalated" | "resolved";
 
@@ -44,7 +51,11 @@ export default function AdminReclamations() {
       return b.createdAt.getTime() - a.createdAt.getTime();
     });
 
-  const selected = filtered.find((c) => c.id === selectedId) ?? filtered[0] ?? null;
+  const selected = filtered.find((c) => c.id === selectedId) ?? null;
+
+  useEffect(() => {
+    if (selectedId && !selected) setSelectedId(null);
+  }, [selected, selectedId]);
 
   const title = isAdmin
     ? "Réclamations — Supervision"
@@ -130,21 +141,34 @@ export default function AdminReclamations() {
           </select>
         </div>
 
-        {/* Liste + détail (.grid2 / .panel) */}
-        <div className="grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
-          <div className={PANEL}>
-            <ComplaintsTable
-              complaints={filtered}
-              selectedId={selected?.id}
-              onSelect={(c) => setSelectedId(c.id)}
-              enablePagination
-              itemsPerPage={8}
-            />
-          </div>
-          <div className={PANEL}>
-            <ComplaintDetail key={selected?.id ?? "none"} complaint={selected} />
-          </div>
+        <div className={PANEL}>
+          <ComplaintsTable
+            complaints={filtered}
+            selectedId={selected?.id}
+            onSelect={(c) => setSelectedId(c.id)}
+            enablePagination
+            itemsPerPage={8}
+          />
         </div>
+
+        <Dialog
+          open={Boolean(selected)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedId(null);
+          }}
+        >
+          <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="font-sans">
+                Réclamation {selected?.referenceNumber}
+              </DialogTitle>
+              <DialogDescription>
+                Détails et traitement de la réclamation.
+              </DialogDescription>
+            </DialogHeader>
+            {selected && <ComplaintDetail key={selected.id} complaint={selected} />}
+          </DialogContent>
+        </Dialog>
       </div>
     </AdminLayout>
   );

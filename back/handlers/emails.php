@@ -54,9 +54,14 @@ function handle_send_email(PDO $pdo, string $id): void
     $msg = 'EmailService non configuré';
     if (file_exists(BACKEND_DIR . '/EmailService.php')) {
         require_once BACKEND_DIR . '/EmailService.php';
-        $res = send_email_to_student($to, $subject, $message, true, $attachment, $serviceLabel);
-        $sent = (bool)($res['sent'] ?? false);
-        $msg = (string)($res['message'] ?? '');
+        if ($request['statut'] === 'Traitée' && $attachment === null) {
+            $msg = "Le PDF n'a pas pu être généré. L'e-mail n'a pas été envoyé.";
+            error_log("Échec génération PDF pour la demande $id : relance e-mail annulée.");
+        } else {
+            $res = send_email_to_student($to, $subject, $message, true, $attachment, $serviceLabel);
+            $sent = (bool)($res['sent'] ?? false);
+            $msg = (string)($res['message'] ?? '');
+        }
     }
 
     // Traçabilité RG10/RG18 : enregistrer chaque relance e-mail dans historique_demande

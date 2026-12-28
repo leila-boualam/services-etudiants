@@ -295,6 +295,22 @@ function create_email_template(string $content, bool $isHtml = false, string $se
 
 function send_email_to_student(string $to, string $subject, string $message, bool $isHtml = false, ?array $attachment = null, ?string $serviceName = null): array
 {
+    if ($attachment !== null) {
+        if (
+            !isset($attachment['content'], $attachment['filename'])
+            || !is_string($attachment['content'])
+            || !str_starts_with($attachment['content'], '%PDF-')
+            || !is_string($attachment['filename'])
+            || $attachment['filename'] === ''
+        ) {
+            error_log('Envoi annulé : pièce jointe PDF absente ou invalide.');
+            return [
+                'sent' => false,
+                'message' => "Le PDF n'est pas valide et l'e-mail n'a pas été envoyé.",
+            ];
+        }
+    }
+
     // Charger la configuration email si elle existe
     $configFile = __DIR__ . '/email_config.php';
     $config = [];
@@ -380,9 +396,19 @@ function send_email_to_student(string $to, string $subject, string $message, boo
             // Ajouter la pièce jointe si fournie
             if ($attachment && isset($attachment['content']) && isset($attachment['filename'])) {
                 try {
-                    $mail->addStringAttachment($attachment['content'], $attachment['filename'], 'base64', 'application/pdf');
+                    if (!$mail->addStringAttachment($attachment['content'], $attachment['filename'], 'base64', 'application/pdf')) {
+                        error_log("PHPMailer n'a pas pu ajouter la pièce jointe PDF.");
+                        return [
+                            'sent' => false,
+                            'message' => "Le PDF n'a pas pu être joint à l'e-mail.",
+                        ];
+                    }
                 } catch (Exception $e) {
                     error_log("Erreur lors de l'ajout de la pièce jointe: " . $e->getMessage());
+                    return [
+                        'sent' => false,
+                        'message' => "Le PDF n'a pas pu être joint à l'e-mail.",
+                    ];
                 }
             }
             
@@ -417,14 +443,16 @@ function send_email_to_student(string $to, string $subject, string $message, boo
         ];
     }
     
+    if ($attachment) {
+        error_log("Envoi annulé : PHPMailer est requis pour envoyer une pièce jointe PDF.");
+        return [
+            'sent' => false,
+            'message' => "La bibliothèque d'envoi des pièces jointes est indisponible. Le PDF n'a pas été envoyé.",
+        ];
+    }
+
     // Créer le template HTML avec le footer pour le fallback mail()
     $htmlBody = create_email_template($message, $isHtml, $effectiveService);
-    
-    // Note: mail() natif ne supporte pas facilement les pièces jointes
-    // Si une pièce jointe est fournie, logger un avertissement
-    if ($attachment) {
-        error_log("ATTENTION: Une pièce jointe PDF était prévue mais ne peut pas être envoyée avec mail() natif. Utilisez PHPMailer pour les pièces jointes.");
-    }
     
     $fromEmail = $config['smtp_from'] ?? getenv('SMTP_FROM') ?: 'scolarite@univ.ma';
     $headers = "From: {$effectiveService} — ENSA Tétouan <{$fromEmail}>\r\n";
