@@ -192,17 +192,16 @@ function handle_update_request_status(PDO $pdo, string $id): void
         send_error('Statut requis', 400);
     }
 
-    $frontendStatus = $input['status']; // 'accepted', 'rejected', 'pending'
+    $frontendStatus = $input['status']; // 'accepted' ou 'rejected'
+    if (!in_array($frontendStatus, ['accepted', 'rejected'], true)) {
+        send_error('Seuls les statuts accepté ou refusé peuvent être enregistrés.', 400);
+    }
     $dbStatus = map_status_to_db($frontendStatus);
     $adminId = !empty($input['adminId']) ? (int)$input['adminId'] : null;
     $motif = !empty($input['rejectionReason']) ? trim($input['rejectionReason']) : null;
 
     if ($dbStatus === 'Refusée' && empty($motif)) {
         $motif = 'Demande non conforme aux critères requis.';
-    }
-
-    if ($dbStatus === 'En attente' && empty($motif)) {
-        send_error('Le motif de réouverture est obligatoire.', 400);
     }
 
     $stmtCheck = $pdo->prepare('SELECT d.*, e.email, e.prenom, e.nom FROM demande d JOIN etudiant e ON e.id_etudiant = d.id_etudiant WHERE d.id_demande = :id');
@@ -248,11 +247,9 @@ function handle_update_request_status(PDO $pdo, string $id): void
         ]);
 
         // Historique
-        $action = ($dbStatus === 'Traitée') ? 'VALIDATION' : (($dbStatus === 'Refusée') ? 'REFUS' : 'REOUVERTURE');
+        $action = ($dbStatus === 'Traitée') ? 'VALIDATION' : 'REFUS';
         if ($dbStatus === 'Refusée') {
             $commentaire = "Motif de refus: $motif";
-        } elseif ($dbStatus === 'En attente') {
-            $commentaire = "Demande réouverte : $motif";
         } else {
             $commentaire = "Statut passé à $dbStatus";
         }

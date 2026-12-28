@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import {
   Briefcase,
-  Building2,
   Calendar,
   CheckCircle,
   ChevronRight,
@@ -14,9 +14,7 @@ import {
   GraduationCap,
   History,
   Loader2,
-  Mail,
   Printer,
-  RotateCcw,
   ShieldAlert,
   User,
   XCircle,
@@ -38,12 +36,13 @@ import { TablePagination } from "./TablePagination";
 import { usePagination } from "@/hooks/usePagination";
 import { DocumentRequest, RequestHistoryItem, documentTypeLabels, statusLabels } from "@/types";
 import { useApp } from "@/contexts/AppContext";
-import { downloadDocument, getRequestHistory, sendEmailToStudent } from "@/lib/api";
+import { getDocumentUrl, getRequestHistory } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 interface RequestsTableProps {
   requests: DocumentRequest[];
+  mode?: "split" | "list" | "detail";
   showActions?: boolean;
   enablePagination?: boolean;
   itemsPerPage?: number;
@@ -83,8 +82,6 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
     { id: "identity", label: "Identité et dossier étudiant vérifiés", source: "Auto", checked: true },
     { id: "fees", label: "Frais d'inscription réglés", source: "Auto", checked: request.student.fraisPayes !== false },
     { id: "results", label: "Résultats / situation pédagogique à jour", source: "Auto", checked: request.student.resultatsPublies !== false },
-    { id: "documents", label: "Pièces justificatives contrôlées", source: "Agent", checked: false },
-    { id: "data", label: "Informations de la demande conformes", source: "Agent", checked: false },
   ];
   if (isStage(request)) {
     criteria.splice(
@@ -93,7 +90,20 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
       { id: "overlap", label: "Aucun chevauchement de stage détecté", source: "Auto", checked: request.hasOverlap !== true },
       { id: "duration", label: "Durée du stage conforme", source: "Auto", checked: request.stageDurationValid !== false }
     );
-    criteria.push({ id: "convention", label: "Convention et informations entreprise contrôlées", source: "Agent", checked: false });
+    const requiredStageFields = [
+      request.companyName,
+      request.companyAddress,
+      request.supervisorName,
+      request.supervisorEmail,
+      request.tutorName,
+      request.tutorFunction,
+    ];
+    criteria.push({
+      id: "convention",
+      label: "Informations de la convention de stage présentes",
+      source: "Auto",
+      checked: requiredStageFields.every((value) => Boolean(value?.trim())),
+    });
   } else {
     criteria.splice(2, 0, {
       id: "insurance",
@@ -107,8 +117,8 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
 
 function DetailItem({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="min-w-0 rounded-lg border border-[#dbe5f3] bg-[#f4f7ff] px-3.5 py-2.5">
-      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+    <div className="min-w-0 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5">
+      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-800">{label}</p>
       <p className={cn("mt-1 break-words text-sm font-medium text-foreground [overflow-wrap:anywhere]", mono && "font-mono")}>
         {value || "—"}
       </p>
@@ -118,6 +128,7 @@ function DetailItem({ label, value, mono = false }: { label: string; value: stri
 
 export function RequestsTable({
   requests,
+  mode = "split",
   showActions = true,
   enablePagination = false,
   itemsPerPage = 10,
@@ -125,16 +136,18 @@ export function RequestsTable({
 }: RequestsTableProps) {
   const { updateRequestStatus, currentAdmin } = useApp();
   const [selectedRequest, setSelectedRequest] = useState<DocumentRequest | null>(requests[0] ?? null);
-  const [criteria, setCriteria] = useState<Criterion[]>(() => (requests[0] ? criteriaFor(requests[0]) : []));
+  const [criteria, setCriteria] = useState<Criterion[]>(() =>
+    requests[0] ? criteriaFor(requests[0]) : [],
+  );
   const [historyItems, setHistoryItems] = useState<RequestHistoryItem[]>([]);
-  const [historySummaries, setHistorySummaries] = useState<Record<string, string>>({});
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [decision, setDecision] = useState<"accept" | "reject" | "reopen" | null>(null);
+  const [decision, setDecision] = useState<"accept" | "reject" | null>(null);
+  const [decisionRequest, setDecisionRequest] = useState<DocumentRequest | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [sendingEmail, setSendingEmail] = useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewRequest, setPreviewRequest] = useState<DocumentRequest | null>(null);
   const [previewName, setPreviewName] = useState("");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewFrame = useRef<HTMLIFrameElement>(null);
 
   const pagination = usePagination({
@@ -145,7 +158,12 @@ export function RequestsTable({
   const isReadOnly = currentAdmin?.role === "ADMIN" || (!historyMode && !showActions);
   const hasMissingCriteria = criteria.some((item) => !item.checked);
   const checkedCount = criteria.filter((item) => item.checked).length;
-  const missingCriteria = criteria
+  const decisionCriteria = decisionRequest
+    ? decisionRequest.id === selectedRequest?.id
+      ? criteria
+      : criteriaFor(decisionRequest)
+    : [];
+  const decisionMissingCriteria = decisionCriteria
     .filter((item) => !item.checked)
     .map((item) => `- ${item.label}`)
     .join("\n");
@@ -157,9 +175,10 @@ export function RequestsTable({
   }, [requests, selectedRequest]);
 
   useEffect(() => {
-    if (!selectedRequest) {
+    if (historyMode || !selectedRequest) {
       setCriteria([]);
       setHistoryItems([]);
+      setIsLoadingHistory(false);
       return;
     }
     setCriteria(criteriaFor(selectedRequest));
@@ -168,53 +187,14 @@ export function RequestsTable({
       .then(setHistoryItems)
       .catch(() => setHistoryItems([]))
       .finally(() => setIsLoadingHistory(false));
-  }, [selectedRequest]);
-
-  useEffect(() => {
-    if (!historyMode || requests.length === 0) {
-      setHistorySummaries({});
-      return;
-    }
-    let cancelled = false;
-    Promise.all(
-      requests.map(async (request) => {
-        try {
-          const items = await getRequestHistory(request.id);
-          return [
-            request.id,
-            items.length > 0
-              ? items
-                  .map(
-                    (item) =>
-                      `${formatSafeDate(item.date, "dd/MM/yyyy HH:mm")} — ${item.comment || item.action || "Événement enregistré"}`
-                  )
-                  .join("\n")
-              : "Aucun événement",
-          ] as const;
-        } catch {
-          return [request.id, "Historique indisponible"] as const;
-        }
-      })
-    ).then((entries) => {
-      if (!cancelled) setHistorySummaries(Object.fromEntries(entries));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [historyMode, requests]);
-
-  useEffect(() => {
-    return () => {
-      if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
+  }, [historyMode, selectedRequest]);
 
   const activeRequest = selectedRequest;
-  const processable =
-    activeRequest &&
+  const canProcessRequest = (request: DocumentRequest) =>
     currentAdmin?.role === "AGENT" &&
-    ((currentAdmin.serviceCode === "CONVENTION_STAGE" && isStage(activeRequest)) ||
-      (currentAdmin.serviceCode === "SCOLARITE" && !isStage(activeRequest)));
+    ((currentAdmin.serviceCode === "CONVENTION_STAGE" && isStage(request)) ||
+      (currentAdmin.serviceCode === "SCOLARITE" && !isStage(request)));
+  const processable = activeRequest ? canProcessRequest(activeRequest) : false;
 
   const selectRequest = (request: DocumentRequest) => {
     setSelectedRequest(request);
@@ -230,85 +210,121 @@ export function RequestsTable({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   const handleDownload = async (request: DocumentRequest, preview = false) => {
-    try {
-      const blob = await downloadDocument(request.id);
-      const url = window.URL.createObjectURL(blob);
-      const name = `document_${request.referenceNumber}.pdf`;
-      if (preview) {
-        if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-        setPreviewUrl(url);
+    const name = `document_${request.referenceNumber}.pdf`;
+    if (preview) {
+      try {
+        const response = await fetch(getDocumentUrl(request.id, true));
+        if (!response.ok) {
+          let message = `Impossible de générer l'aperçu (${response.status}).`;
+          try {
+            const error = await response.json();
+            if (error?.error) message = error.error;
+          } catch {
+            // La réponse peut être une erreur texte ou HTML.
+          }
+          throw new Error(message);
+        }
+
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/pdf")) {
+          throw new Error("Le serveur n'a pas retourné un fichier PDF valide.");
+        }
+
+        const blob = await response.blob();
+        const nextUrl = URL.createObjectURL(blob);
+        setPreviewUrl((currentUrl) => {
+          if (currentUrl) URL.revokeObjectURL(currentUrl);
+          return nextUrl;
+        });
+        setPreviewRequest(request);
         setPreviewName(name);
-      } else {
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = name;
-        anchor.click();
-        window.URL.revokeObjectURL(url);
-        toast.success("Document téléchargé avec succès");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Impossible d'afficher l'aperçu PDF.");
       }
-    } catch {
-      toast.error("Erreur lors du téléchargement du document");
+      return;
     }
+
+    const anchor = document.createElement("a");
+    anchor.href = getDocumentUrl(request.id);
+    anchor.download = name;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    toast.success("Téléchargement du document lancé");
   };
 
-  const handleSendEmail = async (request: DocumentRequest) => {
-    if (!currentAdmin) return;
-    setSendingEmail(request.id);
-    try {
-      const result = await sendEmailToStudent(request.id, String(currentAdmin.id));
-      result.sent
-        ? toast.success(`Email envoyé à ${request.student.email}`)
-        : toast.warning(result.message);
-    } catch {
-      toast.error("Erreur lors de l'envoi de l'email");
-    } finally {
-      setSendingEmail(null);
+  const openDecision = (kind: "accept" | "reject", request = activeRequest) => {
+    if (!request) {
+      toast.error("Aucune demande sélectionnée.");
+      return;
     }
-  };
-
-  const openDecision = (kind: "accept" | "reject" | "reopen") => {
-    if (!activeRequest || isReadOnly || !processable) return;
+    if (isReadOnly || !canProcessRequest(request)) {
+      toast.error("Seul l'agent du service concerné peut traiter cette demande.");
+      return;
+    }
+    const requestCriteria =
+      request.id === activeRequest?.id ? criteria : criteriaFor(request);
+    const missingRequestCriteria = requestCriteria
+      .filter((item) => !item.checked)
+      .map((item) => `- ${item.label}`)
+      .join("\n");
+    setDecisionRequest(request);
     setDecision(kind);
     setDecisionReason(
-      kind === "reject" && hasMissingCriteria ? `Critères manquants :\n${missingCriteria}` : ""
+      kind === "reject" && missingRequestCriteria
+        ? `Critères manquants :\n${missingRequestCriteria}`
+        : "",
     );
   };
 
   const confirmDecision = async () => {
-    if (!activeRequest || !decision || !currentAdmin) return;
-    if ((decision === "reject" || decision === "reopen") && !decisionReason.trim()) {
+    if (!decisionRequest || !decision || !currentAdmin || !canProcessRequest(decisionRequest)) return;
+    if (decision === "reject" && !decisionReason.trim()) {
       toast.error("Un motif est obligatoire.");
+      return;
+    }
+    const requestCriteria =
+      decisionRequest.id === activeRequest?.id ? criteria : criteriaFor(decisionRequest);
+    const missingRequestCriteria = requestCriteria
+      .filter((item) => !item.checked)
+      .map((item) => `- ${item.label}`)
+      .join("\n");
+    if (decision === "accept" && missingRequestCriteria) {
+      toast.error("Tous les contrôles requis doivent être validés avant d'accepter.");
       return;
     }
     setIsSubmitting(true);
     try {
-      const status =
-        decision === "accept" ? "accepted" : decision === "reject" ? "rejected" : "pending";
+      const status = decision === "accept" ? "accepted" : "rejected";
       const result = await updateRequestStatus(
-        activeRequest.id,
+        decisionRequest.id,
         status,
         String(currentAdmin.id),
         decisionReason.trim() || undefined
       );
-      await refreshHistory(activeRequest);
-      if (decision === "accept" || decision === "reject") {
-        if (result.emailSent) {
-          toast.success(
-            decision === "accept"
-              ? "Demande validée : PDF généré et e-mail envoyé."
-              : "Demande refusée : notification envoyée."
-          );
-        } else {
-          toast.warning(
-            result.emailMessage ||
-              "La décision est enregistrée, mais l’e-mail n’a pas pu être envoyé."
-          );
-        }
+      await refreshHistory(decisionRequest);
+      if (result.emailSent) {
+        toast.success(
+          decision === "accept"
+            ? "Demande validée : PDF généré et e-mail envoyé."
+            : "Demande refusée : notification envoyée."
+        );
       } else {
-        toast.success("Demande réouverte.");
+        toast.warning(
+          result.emailMessage ||
+            "La décision est enregistrée, mais l’e-mail n’a pas pu être envoyé."
+        );
       }
       setDecision(null);
+      setDecisionRequest(null);
       setDecisionReason("");
     } catch {
       toast.error("Impossible d'enregistrer cette décision.");
@@ -414,37 +430,155 @@ export function RequestsTable({
     ];
   }, [activeRequest]);
 
+  const actionDialogs = (
+    <>
+      <Dialog
+        open={!!decision}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDecision(null);
+            setDecisionRequest(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="font-sans">
+              {decision === "accept" ? "Confirmer la validation" : "Confirmer le refus"}
+            </DialogTitle>
+            <DialogDescription>
+              {decision === "accept"
+                ? "La génération du PDF Template_X et l'envoi N2 seront déclenchés."
+                : "Le motif sera enregistré et une notification N3 sera envoyée à l'étudiant."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {decision === "reject" && (
+            <div className="space-y-2">
+              <Label htmlFor="decision-reason">Motif obligatoire</Label>
+              <Textarea
+                id="decision-reason"
+                value={decisionReason}
+                onChange={(event) => setDecisionReason(event.target.value)}
+                rows={5}
+                placeholder="Indiquez le motif..."
+              />
+            </div>
+          )}
+
+          {decision === "reject" && decisionMissingCriteria && (
+            <p className="whitespace-pre-line rounded-md bg-muted p-3 text-xs text-muted-foreground">
+              Les critères suivants manquent :{"\n"}
+              {decisionMissingCriteria}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setDecision(null);
+                setDecisionRequest(null);
+              }}
+              disabled={isSubmitting}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              variant={decision === "reject" ? "destructive" : "default"}
+              onClick={confirmDecision}
+              disabled={isSubmitting || (decision === "reject" && !decisionReason.trim())}
+              className="gap-1.5"
+            >
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+              Confirmer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!previewRequest}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPreviewRequest(null);
+            setPreviewUrl((currentUrl) => {
+              if (currentUrl) URL.revokeObjectURL(currentUrl);
+              return null;
+            });
+          }
+        }}
+      >
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <DialogTitle className="font-sans">Aperçu PDF</DialogTitle>
+            <DialogDescription>{previewName}</DialogDescription>
+          </DialogHeader>
+          {previewRequest && previewUrl && (
+            <iframe
+              ref={previewFrame}
+              src={previewUrl}
+              title="Aperçu du document PDF"
+              className="h-[65vh] w-full rounded border"
+            />
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => previewFrame.current?.contentWindow?.print()}
+              className="gap-1.5"
+            >
+              <Printer className="h-4 w-4" />
+              Imprimer
+            </Button>
+            {previewRequest && (
+              <Button
+                onClick={() => handleDownload(previewRequest)}
+                className="gap-1.5"
+              >
+                <Download className="h-4 w-4" />
+                Télécharger
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+
   if (historyMode) {
     return (
-      <div className="overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
+      <div className="overflow-hidden rounded-xl border border-border bg-transparent">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-[#dbe5f3] bg-[#f4f7ff]">
-                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Réf.</th>
-                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Étudiant</th>
-                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Document</th>
-                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-[#1554e9]">État</th>
-                <th className="w-[300px] px-3 py-3 text-sm font-semibold text-[#1554e9]">Chronologie</th>
+              <tr className="border-b border-border bg-muted/40">
+                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-blue-600">Réf.</th>
+                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-blue-600">Étudiant</th>
+                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-blue-600">Document</th>
+                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-blue-600">État</th>
               </tr>
             </thead>
             <tbody>
               {displayRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan={4} className="px-4 py-10 text-center text-sm text-slate-800">
                     Aucune demande trouvée
                   </td>
                 </tr>
               ) : (
                 displayRequests.map((request) => (
-                  <tr key={request.id} className="border-b border-[#dbe5f3] last:border-b-0">
-                    <td className="w-[120px] px-3 py-3 align-top font-mono text-sm font-semibold text-[#0d0f17]">
+                  <tr key={request.id} className="border-b border-border last:border-b-0">
+                    <td className="w-[120px] px-3 py-3 align-top font-mono text-sm font-semibold text-foreground">
                       {request.referenceNumber}
                     </td>
-                    <td className="w-[150px] px-3 py-3 align-top text-sm font-medium text-[#0d0f17]">
+                    <td className="w-[150px] px-3 py-3 align-top text-sm font-medium text-foreground">
                       {request.student.firstName} {request.student.lastName}
                     </td>
-                    <td className="w-[180px] px-3 py-3 align-top text-sm text-[#0d0f17]">
+                    <td className="w-[180px] px-3 py-3 align-top text-sm text-foreground">
                       {documentTypeLabels[request.documentType]}
                     </td>
                     <td className="w-[110px] px-3 py-3 align-top">
@@ -455,16 +589,6 @@ export function RequestsTable({
                         {statusLabels[request.status]}
                       </Badge>
                     </td>
-                    <td className="w-[300px] px-3 py-3 align-top text-xs leading-5 text-[#0d0f17]">
-                      {(historySummaries[request.id] || "Chargement...").split("\n").map((line, index) => (
-                        <div
-                          key={`${request.id}-${index}`}
-                          className="break-words [overflow-wrap:anywhere]"
-                        >
-                          {line}
-                        </div>
-                      ))}
-                    </td>
                   </tr>
                 ))
               )}
@@ -472,7 +596,7 @@ export function RequestsTable({
           </table>
         </div>
         {enablePagination && pagination.totalPages > 1 && (
-          <div className="border-t border-[#dbe5f3] px-3 pb-3 pt-1">
+          <div className="border-t border-border px-3 pb-3 pt-1">
             <TablePagination
               currentPage={pagination.currentPage}
               totalPages={pagination.totalPages}
@@ -491,31 +615,116 @@ export function RequestsTable({
     );
   }
 
+  if (mode === "list") {
+    return (
+      <>
+      <div className="overflow-hidden rounded-xl border border-border bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-border bg-muted/40">
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Réf.</th>
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Étudiant</th>
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Document</th>
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Date</th>
+                <th className="px-3 py-3 text-sm font-semibold text-blue-600">État</th>
+                <th className="px-3 py-3 text-right text-sm font-semibold text-blue-600">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {displayRequests.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-800">
+                    Aucune demande trouvée
+                  </td>
+                </tr>
+              ) : (
+                displayRequests.map((request) => (
+                  <tr key={request.id} className="border-b border-border last:border-b-0">
+                    <td className="whitespace-nowrap px-3 py-3 align-middle font-mono text-sm font-semibold text-foreground">
+                      {request.referenceNumber}
+                    </td>
+                    <td className="px-3 py-3 align-middle text-sm font-medium text-foreground">
+                      {request.student.firstName} {request.student.lastName}
+                    </td>
+                    <td className="px-3 py-3 align-middle text-sm text-foreground">
+                      {documentTypeLabels[request.documentType]}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 align-middle text-sm text-foreground">
+                      {formatSafeDate(request.createdAt, "dd/MM/yyyy")}
+                    </td>
+                    <td className="px-3 py-3 align-middle">
+                      <Badge
+                        variant="outline"
+                        className={cn("rounded-full px-3 py-1 text-xs font-semibold", statusColors[request.status])}
+                      >
+                        {statusLabels[request.status]}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-3 align-middle">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button asChild variant="outline" size="sm" className="gap-1.5">
+                          <Link to={`/admin/demandes/${request.id}`}>
+                            <FileText className="h-4 w-4" />
+                            Voir
+                          </Link>
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        {enablePagination && pagination.totalPages > 1 && (
+          <div className="border-t border-border px-3 pb-3 pt-1">
+            <TablePagination
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              onPageChange={pagination.goToPage}
+              onPrevious={pagination.previousPage}
+              onNext={pagination.nextPage}
+              canGoPrevious={pagination.canGoPrevious}
+              canGoNext={pagination.canGoNext}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              totalItems={pagination.totalItems}
+            />
+          </div>
+        )}
+      </div>
+      {actionDialogs}
+      </>
+    );
+  }
+
   return (
     <>
       {currentAdmin?.role === "ADMIN" && (
-        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#c9d8f5] bg-[#f4f7ff] px-4 py-3 text-sm text-[#1554e9]">
-          <ShieldAlert className="h-5 w-5 shrink-0 text-[#1554e9]" />
+        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#c9d8f5] bg-muted/40 px-4 py-3 text-sm text-blue-600">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-blue-600" />
           <span>
             <strong>Supervision uniquement :</strong> lecture seule. Les décisions sont réservées au service compétent.
           </span>
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(300px,35%)_1fr]">
+      <div className={cn("grid gap-5", mode === "detail" ? "grid-cols-1" : "xl:grid-cols-[minmax(300px,35%)_1fr]")}>
         {/* Colonne gauche : Liste structurée des demandes */}
-        <div className="flex flex-col overflow-hidden rounded-xl border border-[#dbe5f3] bg-white">
-          <div className="flex items-center justify-between border-b border-[#dbe5f3] bg-[#f4f7ff] px-4 py-3">
+        {mode !== "detail" && (
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-white">
+          <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
             <div>
-              <p className="font-sans text-sm font-semibold text-[#0d0f17]">
-                {historyMode ? "Dossiers archivés" : "Liste des demandes"}
+              <p className="font-sans text-sm font-semibold text-foreground">
+                Liste des demandes
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-slate-800">
                 {requests.length} résultat(s)
               </p>
             </div>
             <Badge variant="outline" className="rounded-full bg-white/80 text-[11px] font-semibold dark:bg-card">
-              {historyMode ? "Chronologie" : "File active"}
+              File active
             </Badge>
           </div>
 
@@ -523,8 +732,8 @@ export function RequestsTable({
             {displayRequests.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <FileText className="mb-2 h-8 w-8 text-muted-foreground/50" />
-                <p className="text-sm font-medium text-muted-foreground">Aucune demande trouvée</p>
-                <p className="mt-1 text-xs text-muted-foreground/80">
+                <p className="text-sm font-medium text-slate-800">Aucune demande trouvée</p>
+                <p className="mt-1 text-xs text-slate-700">
                   Ajustez les filtres ou la recherche pour afficher d'autres dossiers.
                 </p>
               </div>
@@ -539,8 +748,8 @@ export function RequestsTable({
                     className={cn(
                       "group relative w-full rounded-xl border p-3.5 text-left transition-all",
                       isSelected
-                        ? "border-[#1554e9] bg-[#eff5ff] shadow-sm ring-1 ring-[#1554e9]/20"
-                        : "border-[#dbe5f3] bg-white hover:border-[#1554e9]/60 hover:bg-[#f8faff]"
+                        ? "border-blue-600 bg-[#eff5ff] shadow-sm ring-1 ring-blue-600/20"
+                        : "border-border bg-white hover:border-blue-600/60 hover:bg-[#f8faff]"
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -548,8 +757,8 @@ export function RequestsTable({
                         <p className="truncate text-sm font-semibold text-foreground">
                           {request.student.firstName} {request.student.lastName}
                         </p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                          <span className="font-mono font-medium text-slate-600 dark:text-slate-300">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-700">
+                          <span className="font-mono font-medium text-foreground">
                             {request.referenceNumber}
                           </span>
                           <span>•</span>
@@ -565,34 +774,28 @@ export function RequestsTable({
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-border/60">
-                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-700">
                         {isStage(request) ? (
-                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#1554e9]" />
+                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                         ) : (
-                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-[#1554e9]" />
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                         )}
                         <span className="truncate">
                           {documentTypeLabels[request.documentType]}
                           {isStage(request) && request.stageType ? ` (${request.stageType})` : ""}
                         </span>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+                      <div className="flex shrink-0 items-center gap-1 text-[11px] text-slate-700">
                         <span>{formatSafeDate(request.createdAt, "dd MMM")}</span>
                         <ChevronRight
                           className={cn(
                             "h-3.5 w-3.5 transition-transform",
-                            isSelected ? "translate-x-0.5 text-[#1554e9]" : "text-[#64748b] group-hover:translate-x-0.5"
+                            isSelected ? "translate-x-0.5 text-blue-600" : "text-[#64748b] group-hover:translate-x-0.5"
                           )}
                         />
                       </div>
                     </div>
 
-                    {historyMode && (
-                      <p className="mt-2 truncate rounded-md bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground">
-                        <span className="font-semibold text-foreground">Dernier suivi :</span>{" "}
-                        {historySummaries[request.id] || "Chargement..."}
-                      </p>
-                    )}
                   </button>
                 );
               })
@@ -600,7 +803,7 @@ export function RequestsTable({
           </div>
 
           {enablePagination && pagination.totalPages > 1 && (
-            <div className="border-t border-[#dbe5f3] bg-white px-3 pb-3 pt-1">
+            <div className="border-t border-border bg-white px-3 pb-3 pt-1">
               <TablePagination
                 currentPage={pagination.currentPage}
                 totalPages={pagination.totalPages}
@@ -616,31 +819,32 @@ export function RequestsTable({
             </div>
           )}
         </div>
+        )}
 
         {/* Colonne droite : Panneau structuré de traitement */}
-        <div className="rounded-xl border border-[#dbe5f3] bg-white">
+        <div className="rounded-xl border border-border bg-white">
           {!activeRequest ? (
             <div className="flex min-h-[460px] flex-col items-center justify-center p-8 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
                 <FileText className="h-6 w-6" />
               </div>
               <p className="text-sm font-semibold text-foreground">Aucune demande sélectionnée</p>
-              <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+              <p className="mt-1 max-w-sm text-xs text-slate-700">
                 Sélectionnez un dossier dans la liste de gauche pour consulter les informations de l'étudiant, contrôler la checklist et statuer.
               </p>
             </div>
           ) : (
             <div className="divide-y divide-slate-200/70 dark:divide-border">
               {/* 1. En-tête du dossier */}
-              <div className="flex flex-col gap-4 bg-[#f4f7ff] p-5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex flex-col gap-4 bg-muted/40 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1554e9] text-sm font-bold text-white shadow-sm">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white shadow-sm">
                     {(activeRequest.student.firstName?.[0] || "E").toUpperCase()}
                     {(activeRequest.student.lastName?.[0] || "T").toUpperCase()}
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-sans text-xl font-bold text-[#0d0f17]">
+                      <h2 className="font-sans text-xl font-bold text-foreground">
                         {activeRequest.student.firstName} {activeRequest.student.lastName}
                       </h2>
                       <Badge
@@ -650,12 +854,12 @@ export function RequestsTable({
                         {statusLabels[activeRequest.status]}
                       </Badge>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
                       <span className="inline-flex items-center gap-1 font-medium text-foreground">
                         {isStage(activeRequest) ? (
-                          <Briefcase className="h-3.5 w-3.5 text-[#1554e9]" />
+                          <Briefcase className="h-3.5 w-3.5 text-blue-600" />
                         ) : (
-                          <FileText className="h-3.5 w-3.5 text-[#1554e9]" />
+                          <FileText className="h-3.5 w-3.5 text-blue-600" />
                         )}
                         {documentTypeLabels[activeRequest.documentType]}
                       </span>
@@ -668,21 +872,16 @@ export function RequestsTable({
                   </div>
                 </div>
 
-                <Badge variant="secondary" className="w-fit shrink-0 rounded-full px-3 py-1 text-xs">
-                  <Building2 className="mr-1.5 h-3.5 w-3.5" />
-                  {activeRequest.serviceName ||
-                    (isStage(activeRequest) ? "Service des Stages" : "Service Scolarité")}
-                </Badge>
               </div>
 
               <div className="space-y-6 p-5">
                 {/* 2. Section Informations de l'étudiant */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
                       <User className="h-4 w-4" />
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
                       Dossier étudiant
                     </h3>
                   </div>
@@ -701,14 +900,14 @@ export function RequestsTable({
                 {/* 3. Section Détails spécifiques de la demande */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
                       {isStage(activeRequest) ? (
                         <Briefcase className="h-4 w-4" />
                       ) : (
                         <FileText className="h-4 w-4" />
                       )}
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
                       {isStage(activeRequest)
                         ? "Informations de la convention de stage"
                         : "Détails du document demandé"}
@@ -726,15 +925,15 @@ export function RequestsTable({
                 </section>
 
                 {/* 4. Section Checklist de conformité */}
-                <section className="rounded-xl border border-[#dbe5f3] bg-[#f7f9ff] p-4">
+                <section className="rounded-xl border border-border bg-[#f7f9ff] p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
                         <FileCheck2 className="h-4 w-4" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-semibold text-foreground">Checklist de conformité</h3>
-                        <p className="text-xs text-muted-foreground">
+                        <h3 className="font-sans text-sm font-semibold text-foreground">Checklist de conformité</h3>
+                        <p className="text-xs text-slate-700">
                           Contrôles automatiques du système et vérifications de l'agent
                         </p>
                       </div>
@@ -760,9 +959,9 @@ export function RequestsTable({
                           "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
                           item.checked
                             ? "border-emerald-200/80 bg-white dark:border-emerald-500/30 dark:bg-card"
-                            : "border-[#dbe5f3] bg-white",
+                            : "border-border bg-white",
                           item.source === "Agent" && !isReadOnly && processable
-                            ? "cursor-pointer hover:border-[#1554e9]/50"
+                            ? "cursor-pointer hover:border-blue-600/50"
                             : "cursor-default"
                         )}
                       >
@@ -792,132 +991,92 @@ export function RequestsTable({
                     ))}
                   </div>
 
-                  {activeRequest.status === "pending" && hasMissingCriteria && !isReadOnly && (
-                    <p className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-400">
-                      Complétez tous les critères avant de valider la demande.
+                  {activeRequest.status === "pending" && hasMissingCriteria && (
+                    <p className="mt-3 text-xs font-medium text-destructive">
+                      Erreur : certains critères de conformité ne sont pas validés par le système.
                     </p>
                   )}
                 </section>
 
-                {/* 5. Motif associé (si refus ou réouverture) */}
+                <div className="-mt-6 flex flex-wrap items-center justify-end gap-2 border-0 pt-0">
+                  <Button
+                type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDownload(activeRequest, true)}
+                    className="gap-1.5"
+                  >
+                    <Eye className="h-4 w-4" />
+                    Aperçu PDF
+                  </Button>
+                  <Button
+                type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDownload(activeRequest)}
+                    className="gap-1.5"
+                  >
+                    <Download className="h-4 w-4" />
+                    Télécharger
+                  </Button>
+                  {!isReadOnly && activeRequest.status === "pending" && canProcessRequest(activeRequest) && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="success"
+                        size="sm"
+                        onClick={() => openDecision("accept", activeRequest)}
+                        className="gap-1.5"
+                      >
+                        <CheckCircle className="h-4 w-4" />
+                        Accepter
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => openDecision("reject", activeRequest)}
+                        className="gap-1.5"
+                      >
+                        <XCircle className="h-4 w-4" />
+                        Refuser
+                      </Button>
+                    </>
+                  )}
+                </div>
+
+                {/* 5. Motif associé au refus */}
                 {activeRequest.rejectionReason && (
                   <div className="rounded-xl border border-[#f2b9bf] bg-[#fde8ea] p-4 text-sm">
                     <p className="font-semibold text-destructive">Motif associé</p>
-                    <p className="mt-1 whitespace-pre-line text-foreground/90">
+                    <p className="mt-1 whitespace-pre-line text-foreground">
                       {activeRequest.rejectionReason}
                     </p>
                   </div>
                 )}
 
-                {/* 6. Barre structurée Décision & Document PDF */}
-                <section className="flex flex-col gap-3 rounded-xl border border-[#dbe5f3] bg-[#f7f9ff] p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!isReadOnly && processable ? (
-                      <>
-                        {activeRequest.status === "pending" && (
-                          <>
-                            <Button
-                              variant="success"
-                              className="gap-1.5 bg-[#dff4e8] text-[#138a5b] shadow-none hover:bg-[#ccebd9]"
-                              disabled={hasMissingCriteria}
-                              onClick={() => openDecision("accept")}
-                            >
-                              <CheckCircle className="h-4 w-4" />
-                              Valider
-                            </Button>
-                            <Button
-                              variant="outline"
-                              className="gap-1.5 border-[#d22c3c] bg-white text-[#d22c3c] shadow-none hover:bg-[#fde8ea]"
-                              onClick={() => openDecision("reject")}
-                            >
-                              <XCircle className="h-4 w-4" />
-                              Refuser
-                            </Button>
-                          </>
-                        )}
-                        {(activeRequest.status === "accepted" ||
-                          activeRequest.status === "rejected") && (
-                          <Button
-                            variant="outline"
-                            onClick={() => openDecision("reopen")}
-                            className="gap-1.5 border-[#1554e9] bg-white text-[#1554e9] shadow-none hover:bg-[#eff5ff]"
-                          >
-                            <RotateCcw className="h-4 w-4" />
-                            Réouvrir (motivé)
-                          </Button>
-                        )}
-                      </>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                        <ShieldAlert className="h-4 w-4" />
-                        {currentAdmin?.role === "ADMIN"
-                          ? "Consultation seule (supervision)"
-                          : "Mode consultation"}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(activeRequest.status === "pending" ||
-                      activeRequest.status === "accepted") && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDownload(activeRequest, true)}
-                          className="gap-1.5 border-[#1554e9] bg-white text-[#1554e9] shadow-none hover:bg-[#eff5ff]"
-                        >
-                          <Eye className="h-4 w-4" />
-                          Aperçu PDF
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDownload(activeRequest)}
-                          className="gap-1.5 border border-[#1554e9] bg-[#1554e9] text-white shadow-none hover:bg-[#0f47cf]"
-                        >
-                          <Download className="h-4 w-4" />
-                          Télécharger
-                        </Button>
-                      </>
-                    )}
-                    {activeRequest.status === "accepted" && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={sendingEmail === activeRequest.id}
-                        onClick={() => handleSendEmail(activeRequest)}
-                        className="gap-1.5"
-                      >
-                        <Mail className="h-4 w-4" />
-                        {sendingEmail === activeRequest.id ? "Envoi..." : "Relancer l'e-mail"}
-                      </Button>
-                    )}
-                  </div>
-                </section>
-
-                {/* 7. Chronologie de la demande */}
+                {/* 6. Chronologie de la demande */}
                 <section className="space-y-3 pt-1">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-[#1554e9]">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf1ff] text-blue-600">
                       <History className="h-4 w-4" />
                     </div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
                       Chronologie de la demande
                     </h3>
                   </div>
 
                   {isLoadingHistory ? (
-                    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                    <div className="flex items-center gap-2 py-4 text-sm text-slate-700">
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Chargement de l'historique...
                     </div>
                   ) : historyItems.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-slate-700">
                       Aucun événement consigné.
                     </p>
                   ) : (
-                    <div className="space-y-3 border-l-2 border-[#dbe5f3] pl-4">
+                    <div className="space-y-3 border-l-2 border-border pl-4">
                       {historyItems.map((item) => {
                         const deliveryFailed =
                           item.action === "ENVOI" && /échec|echec/i.test(item.comment || "");
@@ -929,14 +1088,14 @@ export function RequestsTable({
                               "relative rounded-xl border p-3.5",
                               deliveryFailed
                                 ? "border-[#f2b9bf] bg-[#fde8ea]"
-                                : "border-[#dbe5f3] bg-[#f7f9ff]"
+                                : "border-border bg-[#f7f9ff]"
                             )}
                           >
                             <span
                               aria-hidden="true"
                               className={cn(
                                 "absolute -left-[25px] top-4 h-3 w-3 rounded-full border-2 border-background",
-                                deliveryFailed ? "bg-[#d22c3c]" : "bg-[#1554e9]"
+                                deliveryFailed ? "bg-[#d22c3c]" : "bg-blue-600"
                               )}
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -950,12 +1109,12 @@ export function RequestsTable({
                                   </Badge>
                                 )}
                               </div>
-                              <time className="text-xs text-muted-foreground">
+                              <time className="text-xs text-slate-700">
                                 {formatSafeDate(item.date, "dd MMM yyyy 'à' HH:mm")}
                               </time>
                             </div>
                             <p className="mt-2 text-sm text-foreground">{item.comment || "—"}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">
+                            <p className="mt-1 text-xs text-slate-700">
                               {item.accountName || "Système"}
                             </p>
                           </article>
@@ -969,116 +1128,7 @@ export function RequestsTable({
           )}
         </div>
       </div>
-
-      {/* Dialog de confirmation de décision */}
-      <Dialog open={!!decision} onOpenChange={(open) => !open && setDecision(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {decision === "accept"
-                ? "Confirmer la validation"
-                : decision === "reject"
-                ? "Confirmer le refus"
-                : "Réouvrir la demande"}
-            </DialogTitle>
-            <DialogDescription>
-              {decision === "accept"
-                ? "La génération du PDF Template_X et l'envoi N2 seront déclenchés."
-                : decision === "reject"
-                ? "Le motif sera enregistré et une notification N3 sera envoyée à l'étudiant."
-                : "La demande repassera en attente et le motif sera journalisé."}
-            </DialogDescription>
-          </DialogHeader>
-
-          {(decision === "reject" || decision === "reopen") && (
-            <div className="space-y-2">
-              <Label htmlFor="decision-reason">Motif obligatoire</Label>
-              <Textarea
-                id="decision-reason"
-                value={decisionReason}
-                onChange={(event) => setDecisionReason(event.target.value)}
-                rows={5}
-                placeholder="Indiquez le motif..."
-              />
-            </div>
-          )}
-
-          {decision === "reject" && hasMissingCriteria && (
-            <p className="whitespace-pre-line rounded-md bg-muted p-3 text-xs text-muted-foreground">
-              Les critères suivants manquent :{"\n"}
-              {missingCriteria}
-            </p>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDecision(null)} disabled={isSubmitting}>
-              Annuler
-            </Button>
-            <Button
-              variant={decision === "reject" ? "destructive" : "default"}
-              onClick={confirmDecision}
-              disabled={
-                isSubmitting ||
-                ((decision === "reject" || decision === "reopen") && !decisionReason.trim())
-              }
-              className="gap-1.5"
-            >
-              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
-              Confirmer
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog d'aperçu PDF */}
-      <Dialog
-        open={!!previewUrl}
-        onOpenChange={(open) => {
-          if (!open) {
-            if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-            setPreviewUrl(null);
-          }
-        }}
-      >
-        <DialogContent className="max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>Aperçu PDF</DialogTitle>
-            <DialogDescription>{previewName}</DialogDescription>
-          </DialogHeader>
-          {previewUrl && (
-            <iframe
-              ref={previewFrame}
-              src={previewUrl}
-              title="Aperçu du document PDF"
-              className="h-[65vh] w-full rounded border"
-            />
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => previewFrame.current?.contentWindow?.print()}
-              className="gap-1.5"
-            >
-              <Printer className="h-4 w-4" />
-              Imprimer
-            </Button>
-            {previewUrl && (
-              <Button
-                onClick={() => {
-                  const anchor = document.createElement("a");
-                  anchor.href = previewUrl;
-                  anchor.download = previewName;
-                  anchor.click();
-                }}
-                className="gap-1.5"
-              >
-                <Download className="h-4 w-4" />
-                Télécharger
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {actionDialogs}
     </>
   );
 }

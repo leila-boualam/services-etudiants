@@ -75,38 +75,126 @@ SQL;
     }
 
     $docType = map_document_type($request['type_document']);
-    $htmlContent = generate_document_pdf($request, $docType, $pdo);
-    $filename = ucfirst($docType) . '_' . $request['numero_reference'] . '.pdf';
+    $pdfContent = pdf_cached_content($request, $pdo, $docType);
+    if ($pdfContent === null) {
+        send_error("Le document PDF n'a pas pu être généré.", 500);
+    }
 
-    if (class_exists('Dompdf\Dompdf')) {
-        try {
-            while (ob_get_level() > 0) {
-                ob_end_clean();
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    $reference = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)$request['numero_reference']);
+    $filename = ucfirst($docType) . '_' . $reference . '.pdf';
+    $disposition = ($_GET['preview'] ?? '') === '1' ? 'inline' : 'attachment';
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: ' . $disposition . '; filename="' . $filename . '"');
+    header('Content-Length: ' . strlen($pdfContent));
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    echo $pdfContent;
+    exit;
+}
+
+function pdf_cache_path(array $request): ?string
+{
+    $requestId = (string)($request['id_demande'] ?? '');
+    if ($requestId === '') {
+        return null;
+    }
+
+    $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'services-etudiants-pdf-cache';
+    if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+        error_log('Impossible de créer le cache PDF.');
+        return null;
+    }
+
+    $requestKey = hash('sha256', $requestId);
+    $contentKey = hash('sha256', serialize($request));
+    return $directory . DIRECTORY_SEPARATOR . $requestKey . '-' . $contentKey . '.pdf';
+}
+
+function pdf_cached_content(array $request, PDO $pdo, string $docType): ?string
+{
+    $cachePath = pdf_cache_path($request);
+    $lockHandle = null;
+
+    if ($cachePath !== null) {
+        $lockPath = dirname($cachePath) . DIRECTORY_SEPARATOR
+            . hash('sha256', (string)$request['id_demande']) . '.lock';
+        $lockHandle = fopen($lockPath, 'c');
+        if ($lockHandle !== false) {
+            if (!flock($lockHandle, LOCK_EX)) {
+                fclose($lockHandle);
+                $lockHandle = null;
+            } else {
+                $cached = is_file($cachePath) ? file_get_contents($cachePath) : false;
+                if (is_string($cached) && str_starts_with($cached, '%PDF-')) {
+                    flock($lockHandle, LOCK_UN);
+                    fclose($lockHandle);
+                    return $cached;
+                }
+                if (is_file($cachePath) && !unlink($cachePath)) {
+                    error_log('Impossible de supprimer un cache PDF invalide.');
+                }
             }
-            $options = new \Dompdf\Options();
-            $options->set('defaultFont', 'Arial');
-            $options->set('isHtml5ParserEnabled', true);
-            $options->set('isRemoteEnabled', true);
-            $options->setChroot([$options->getRootDir(), __DIR__ . '/../fonts']);
-
-            $dompdf = new \Dompdf\Dompdf($options);
-            register_arial_fonts($dompdf);
-            $dompdf->loadHtml($htmlContent, 'UTF-8');
-            $dompdf->setPaper('A4', 'portrait');
-            $dompdf->render();
-
-            header('Content-Type: application/pdf');
-            header('Content-Disposition: attachment; filename="' . $filename . '"');
-            echo $dompdf->output();
-            exit;
-        } catch (\Throwable $e) {
-            error_log('Erreur Dompdf: ' . $e->getMessage());
+        } else {
+            error_log('Impossible de verrouiller le cache PDF.');
         }
     }
 
-    header('Content-Type: text/html; charset=UTF-8');
-    echo $htmlContent;
-    exit;
+    try {
+        if (!class_exists('Dompdf\Dompdf')) {
+            error_log('Dompdf indisponible pour la génération du document.');
+            return null;
+        }
+
+        $html = generate_document_pdf($request, $docType, $pdo);
+        $options = new \Dompdf\Options();
+        $options->set('defaultFont', 'Arial');
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('isRemoteEnabled', false);
+        $options->setChroot([$options->getRootDir(), __DIR__ . '/../fonts']);
+
+        $dompdf = new \Dompdf\Dompdf($options);
+        register_arial_fonts($dompdf);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+        $content = $dompdf->output();
+
+        if (!str_starts_with($content, '%PDF-')) {
+            error_log('Dompdf a retourné un contenu PDF invalide.');
+            return null;
+        }
+
+        if ($cachePath !== null) {
+            $temporaryPath = tempnam(dirname($cachePath), 'pdf-');
+            if ($temporaryPath !== false) {
+                $written = file_put_contents($temporaryPath, $content, LOCK_EX);
+                if ($written === false) {
+                    error_log('Impossible d’écrire le PDF temporaire en cache.');
+                    unlink($temporaryPath);
+                } elseif (is_file($cachePath)) {
+                    unlink($temporaryPath);
+                } elseif (!rename($temporaryPath, $cachePath)) {
+                    error_log('Impossible de finaliser le cache PDF.');
+                    unlink($temporaryPath);
+                }
+            } else {
+                error_log('Impossible de créer le fichier temporaire du cache PDF.');
+            }
+        }
+
+        return $content;
+    } catch (\Throwable $e) {
+        error_log('Erreur génération PDF: ' . $e->getMessage());
+        return null;
+    } finally {
+        if (is_resource($lockHandle)) {
+            flock($lockHandle, LOCK_UN);
+            fclose($lockHandle);
+        }
+    }
 }
 
 function generate_pdf_attachment(PDO $pdo, string $id): ?array
@@ -166,27 +254,14 @@ SQL;
     if (!$request) return null;
 
     $docType = map_document_type($request['type_document']);
-    $html = generate_document_pdf($request, $docType, $pdo);
-
-    if (class_exists('Dompdf\Dompdf')) {
-        try {
-            $options = new \Dompdf\Options();
-            $options->set('defaultFont', 'Arial');
-            $options->setChroot([$options->getRootDir(), __DIR__ . '/../fonts']);
-            $dompdf = new \Dompdf\Dompdf($options);
-            register_arial_fonts($dompdf);
-            $dompdf->loadHtml($html, 'UTF-8');
-            $dompdf->setPaper('A4', 'portrait');
-            $dompdf->render();
-
-            return [
-                'content' => $dompdf->output(),
-                'filename' => ucfirst($docType) . '_' . $request['numero_reference'] . '.pdf',
-            ];
-        } catch (\Throwable $e) {
-            error_log('Erreur attachment PDF: ' . $e->getMessage());
-        }
+    $content = pdf_cached_content($request, $pdo, $docType);
+    if ($content !== null) {
+        return [
+            'content' => $content,
+            'filename' => ucfirst($docType) . '_' . $request['numero_reference'] . '.pdf',
+        ];
     }
+
     return null;
 }
 

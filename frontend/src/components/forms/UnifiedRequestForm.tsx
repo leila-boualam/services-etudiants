@@ -30,15 +30,15 @@ import {
 } from "@/types";
 import {
   academicYears as defaultAcademicYears,
-  semesters as defaultSemesters,
   academicSupervisors as defaultAcademicSupervisors,
 } from "@/data/mockData";
 import {
   getAcademicYears,
-  getSemesters,
   getSupervisors,
   getStudentAcademicHistory,
+  getStudentDemands,
   type StudentHistory,
+  type StudentDemand,
 } from "@/lib/api";
 import { toast } from "sonner";
 import {
@@ -111,6 +111,13 @@ const extendedSchema = baseSchema
     relatedRequestNumber: z.string().optional(),
   })
   .refine(
+    (data) => data.documentType !== "releve_notes" || !!data.semester,
+    {
+      message: "Veuillez sélectionner un semestre",
+      path: ["semester"],
+    },
+  )
+  .refine(
     (data) => {
       if (data.documentType === "reclamation") {
         return (
@@ -125,9 +132,49 @@ const extendedSchema = baseSchema
         "Le numéro de référence de document est obligatoire pour une réclamation",
       path: ["relatedRequestNumber"],
     },
+  )
+  .refine(
+    (data) =>
+      data.documentType !== "convention_stage" || !!data.stageStartDate,
+    {
+      message: "Veuillez choisir la date de début du stage",
+      path: ["stageStartDate"],
+    },
+  )
+  .refine(
+    (data) =>
+      data.documentType !== "convention_stage" || !!data.stageEndDate,
+    {
+      message: "Veuillez choisir la date de fin du stage",
+      path: ["stageEndDate"],
+    },
+  )
+  .refine(
+    (data) =>
+      data.documentType !== "convention_stage" ||
+      !data.stageStartDate ||
+      !data.stageEndDate ||
+      data.stageEndDate > data.stageStartDate,
+    {
+      message: "La date de fin doit être après la date de début",
+      path: ["stageEndDate"],
+    },
   );
 
 type FormData = z.infer<typeof extendedSchema>;
+
+const semesterLimitByLevel: Record<number, number> = {
+  1: 2,
+  2: 4,
+  3: 6,
+  4: 8,
+  5: 9,
+};
+
+function getSemestersForLevel(level?: number | string): string[] {
+  const limit = semesterLimitByLevel[Number(level)] ?? 0;
+  return Array.from({ length: limit }, (_, index) => `S${index + 1}`);
+}
 
 interface UnifiedRequestFormProps {
   initialDocumentType?: DocumentType;
@@ -149,13 +196,14 @@ export function UnifiedRequestForm({
   } | null>(null);
   const [academicYears, setAcademicYears] =
     useState<string[]>(defaultAcademicYears);
-  const [semesters, setSemesters] = useState<string[]>(defaultSemesters);
   const [academicSupervisors, setAcademicSupervisors] = useState<string[]>(
     defaultAcademicSupervisors,
   );
   const [studentHistory, setStudentHistory] = useState<StudentHistory[]>([]);
-  const [availableSemesters, setAvailableSemesters] = useState<string[]>([]);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [studentDemands, setStudentDemands] = useState<StudentDemand[]>([]);
+  const [isLoadingStudentDemands, setIsLoadingStudentDemands] = useState(false);
+  const timeoutRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
+  const validationSequenceRef = useRef(0);
 
   const { validateStudent, addRequest, addComplaint } = useApp();
 
@@ -188,9 +236,18 @@ export function UnifiedRequestForm({
   const apogee = watch("apogee");
   const cin = watch("cin");
   const documentType = watch("documentType") as DocumentType;
+  const relatedRequestNumber = watch("relatedRequestNumber");
+  const nature = watch("nature");
+  const availableSemesters = getSemestersForLevel(verifiedStudent?.niveau);
+  const claimableDemands = studentDemands.filter((demand) => demand.claim.allowed);
+  const selectedDemand = claimableDemands.find(
+    (demand) => demand.referenceNumber === relatedRequestNumber,
+  );
+  const allowedComplaintNatures = selectedDemand?.claim.natures ?? [];
 
   const validateStudentIdentity = useCallback(
     async (emailVal: string, apogeeVal: string, cinVal: string) => {
+      const validationSequence = ++validationSequenceRef.current;
       const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal);
       const apogeeValid = /^\d{8}$/.test(apogeeVal);
       const cinValid = !!cinVal && cinVal.length >= 1;
@@ -205,6 +262,7 @@ export function UnifiedRequestForm({
       setIsValidating(true);
       try {
         const student = await validateStudent(emailVal, apogeeVal, cinVal);
+        if (validationSequence !== validationSequenceRef.current) return;
         if (student) {
           setVerifiedStudent(student);
           setValidationError(null);
@@ -215,30 +273,31 @@ export function UnifiedRequestForm({
           );
         }
       } finally {
-        setIsValidating(false);
+        if (validationSequence === validationSequenceRef.current) {
+          setIsValidating(false);
+        }
       }
     },
     [validateStudent],
   );
 
   useEffect(() => {
-    if (compact) {
-      setVerifiedStudent(null);
-      setValidationError(null);
-      return;
-    }
+    validationSequenceRef.current += 1;
+    setVerifiedStudent(null);
+    setValidationError(null);
+
     if (email && apogee && cin) {
       const timeout = window.setTimeout(() => {
         void validateStudentIdentity(email, apogee, cin);
       }, 600);
       return () => window.clearTimeout(timeout);
     } else {
-      setVerifiedStudent(null);
-      setValidationError(null);
+      setIsValidating(false);
     }
-  }, [email, apogee, cin, compact, validateStudentIdentity]);
+  }, [email, apogee, cin, validateStudentIdentity]);
 
   useEffect(() => {
+    setValue("semester", undefined);
     if (verifiedStudent) {
       getStudentAcademicHistory(String(verifiedStudent.id))
         .then((history) => {
@@ -250,36 +309,52 @@ export function UnifiedRequestForm({
         });
     } else {
       setStudentHistory([]);
-      setAvailableSemesters([]);
     }
-  }, [verifiedStudent]);
+  }, [verifiedStudent, setValue]);
 
-  const watchedAcademicYear = watch("academicYear");
   useEffect(() => {
-    if (watchedAcademicYear && studentHistory.length > 0) {
-      const selectedYearData = studentHistory.find(
-        (h) => h.year === watchedAcademicYear,
-      );
-      if (selectedYearData) {
-        setAvailableSemesters(selectedYearData.semesters);
-      } else {
-        setAvailableSemesters([]);
-      }
-    } else {
-      setAvailableSemesters(defaultSemesters);
+    let cancelled = false;
+
+    if (!verifiedStudent || documentType !== "reclamation") {
+      setStudentDemands([]);
+      setIsLoadingStudentDemands(false);
+      setValue("relatedRequestNumber", "");
+      return () => {
+        cancelled = true;
+      };
     }
-  }, [watchedAcademicYear, studentHistory]);
+
+    setStudentDemands([]);
+    setIsLoadingStudentDemands(true);
+    setValue("relatedRequestNumber", "");
+    getStudentDemands(verifiedStudent.email, verifiedStudent.apogee, verifiedStudent.cin)
+      .then((demands) => {
+        if (!cancelled) setStudentDemands(demands);
+      })
+      .catch((error) => {
+        console.error("Erreur lors du chargement des demandes de l'étudiant", error);
+        if (!cancelled) {
+          setStudentDemands([]);
+          toast.error("Impossible de charger les demandes de cet étudiant.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingStudentDemands(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [verifiedStudent, documentType, setValue]);
 
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [years, sems, sups] = await Promise.all([
+        const [years, sups] = await Promise.all([
           getAcademicYears().catch(() => defaultAcademicYears),
-          getSemesters().catch(() => defaultSemesters),
           getSupervisors().catch(() => defaultAcademicSupervisors),
         ]);
         setAcademicYears(years);
-        setSemesters(sems);
         setAcademicSupervisors(
           Array.isArray(sups) && typeof sups[0] === "string"
             ? (sups as string[])
@@ -303,6 +378,11 @@ export function UnifiedRequestForm({
 
     try {
       if (data.documentType === "reclamation") {
+        if (!selectedDemand) {
+          toast.error("Veuillez sélectionner une demande pouvant faire l'objet d'une réclamation.");
+          return;
+        }
+
         await addComplaint({
           studentEmail: data.email,
           apogee: data.apogee,
@@ -373,28 +453,31 @@ export function UnifiedRequestForm({
       setVerifiedStudent(null);
       setValidationError(null);
       setStudentHistory([]);
-      setAvailableSemesters([]);
 
       timeoutRef.current = setTimeout(() => {
         setSubmitResult(null);
       }, 7000);
     } catch (error) {
       console.error("Erreur lors de l'envoi de la demande", error);
+      const errorMessage =
+        error instanceof TypeError
+          ? "Serveur injoignable. Vérifiez votre connexion et réessayez."
+          : error instanceof Error &&
+              error.message &&
+              !/^Erreur API \(\d+\)$/.test(error.message)
+            ? error.message
+            : "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.";
       setSubmitResult({
         success: false,
-        message:
-          "Une erreur est survenue lors de l'envoi de votre demande. Veuillez réessayer.",
+        message: errorMessage,
       });
-      toast.error("Erreur lors de l'envoi de la demande");
+      toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const isStudentFieldsComplete = email && apogee && cin;
-  const handleVerifyIdentity = () => {
-    void validateStudentIdentity(email || "", apogee || "", cin || "");
-  };
   return (
     <Card
       className={`w-full animate-fade-in ${
@@ -528,24 +611,6 @@ export function UnifiedRequestForm({
               </div>
             )}
 
-            {compact && (
-              <Button
-                type="button"
-                className="w-full sm:w-auto"
-                onClick={handleVerifyIdentity}
-                disabled={!isStudentFieldsComplete || isValidating}
-              >
-                {isValidating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Vérification...
-                  </>
-                ) : (
-                  "Vérifier mon identité"
-                )}
-              </Button>
-            )}
-
             {verifiedStudent && (
               <div className="flex items-start gap-3 rounded-lg p-3 bg-success/10 text-success animate-fade-in">
                 <CheckCircle className="h-5 w-5 mt-0.5 flex-shrink-0" />
@@ -640,16 +705,57 @@ export function UnifiedRequestForm({
                       <Label htmlFor="relatedRequestNumber">
                         Référence de la demande concernée *
                       </Label>
-                      <Input
-                        id="relatedRequestNumber"
-                        placeholder="Ex: REQ-2024-001"
-                        {...register("relatedRequestNumber")}
-                        className={
-                          errors.relatedRequestNumber
-                            ? "border-destructive"
-                            : ""
-                        }
-                      />
+                      <Select
+                        value={relatedRequestNumber}
+                        onValueChange={(value) => {
+                          setValue("relatedRequestNumber", value, { shouldValidate: true });
+                          const demand = claimableDemands.find(
+                            (item) => item.referenceNumber === value,
+                          );
+                          const firstAllowedNature = demand?.claim.natures[0];
+                          if (firstAllowedNature) {
+                            setValue("nature", firstAllowedNature as ComplaintNature, {
+                              shouldValidate: true,
+                            });
+                          }
+                        }}
+                        disabled={isLoadingStudentDemands || claimableDemands.length === 0}
+                      >
+                        <SelectTrigger
+                          id="relatedRequestNumber"
+                          className={`bg-background ${errors.relatedRequestNumber ? "border-destructive" : ""}`}
+                        >
+                          <SelectValue
+                            placeholder={
+                              isLoadingStudentDemands
+                                ? "Chargement de vos demandes..."
+                                : "Sélectionner une demande réclamable"
+                            }
+                          />
+                        </SelectTrigger>
+                        <SelectContent className="bg-popover z-50">
+                          {claimableDemands.map((demand) => (
+                            <SelectItem key={demand.id} value={demand.referenceNumber}>
+                              {demand.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {isLoadingStudentDemands && (
+                        <p className="text-xs text-muted-foreground">Chargement de vos demandes...</p>
+                      )}
+                      {!isLoadingStudentDemands && studentDemands.length === 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          Aucune demande trouvée pour cet étudiant.
+                        </p>
+                      )}
+                      {!isLoadingStudentDemands &&
+                        studentDemands.length > 0 &&
+                        claimableDemands.length === 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            Aucune demande ne peut faire l'objet d'une réclamation pour le moment.
+                          </p>
+                        )}
                       {errors.relatedRequestNumber && (
                         <p className="text-xs text-destructive">
                           {errors.relatedRequestNumber.message}
@@ -660,27 +766,23 @@ export function UnifiedRequestForm({
                     <div className="space-y-2">
                       <Label>Nature de la réclamation *</Label>
                       <Select
-                        defaultValue="Retard"
+                        value={nature}
+                        disabled={!selectedDemand}
                         onValueChange={(val) =>
-                          setValue("nature", val as ComplaintNature)
+                          setValue("nature", val as ComplaintNature, { shouldValidate: true })
                         }
                       >
                         <SelectTrigger className="bg-background">
-                          <SelectValue placeholder="Nature" />
+                          <SelectValue placeholder="Sélectionner la nature" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="Retard">
-                            Retard de traitement
-                          </SelectItem>
-                          <SelectItem value="Refus contesté">
-                            Refus contesté
-                          </SelectItem>
-                          <SelectItem value="Document non reçu">
-                            Document non reçu
-                          </SelectItem>
-                          <SelectItem value="Document erroné">
-                            Document erroné
-                          </SelectItem>
+                          {allowedComplaintNatures.map((allowedNature) => (
+                            <SelectItem key={allowedNature} value={allowedNature}>
+                              {allowedNature === "Retard"
+                                ? "Retard de traitement"
+                                : allowedNature}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -737,7 +839,9 @@ export function UnifiedRequestForm({
                     <div className="space-y-2">
                       <Label>Semestre concerné *</Label>
                       <Select
-                        onValueChange={(value) => setValue("semester", value)}
+                        onValueChange={(value) =>
+                          setValue("semester", value, { shouldValidate: true })
+                        }
                       >
                         <SelectTrigger className="bg-background">
                           <SelectValue placeholder="Sélectionner le semestre" />
@@ -750,6 +854,16 @@ export function UnifiedRequestForm({
                           ))}
                         </SelectContent>
                       </Select>
+                      {errors.semester && (
+                        <p className="text-xs text-destructive">
+                          {errors.semester.message}
+                        </p>
+                      )}
+                      {availableSemesters.length === 0 && verifiedStudent && (
+                        <p className="text-xs text-destructive">
+                          Niveau étudiant non reconnu, aucun semestre disponible.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -879,10 +993,20 @@ export function UnifiedRequestForm({
                     <div className="space-y-2">
                       <Label>Date de début *</Label>
                       <Input type="date" {...register("stageStartDate")} />
+                      {errors.stageStartDate && (
+                        <p className="text-xs text-destructive">
+                          {errors.stageStartDate.message}
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label>Date de fin *</Label>
                       <Input type="date" {...register("stageEndDate")} />
+                      {errors.stageEndDate && (
+                        <p className="text-xs text-destructive">
+                          {errors.stageEndDate.message}
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label>Indemnité mensuelle (optionnelle)</Label>
