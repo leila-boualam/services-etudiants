@@ -18,14 +18,18 @@ declare(strict_types=1);
 
 function handle_get_requests(PDO $pdo): void
 {
+    $account = staff_require_account($pdo);
     try {
-        $serviceFilter = $_GET['service'] ?? null;
-        $whereSql = "";
-        if ($serviceFilter === 'SCOLARITE') {
-            $whereSql = "WHERE d.type_document IN ('attestation_scolarite', 'attestation_reussite', 'releve_notes')";
-        } elseif ($serviceFilter === 'CONVENTION_STAGE') {
-            $whereSql = "WHERE d.type_document = 'convention_stage'";
+        $conditions = [];
+        $params = [];
+        if ($account['role'] === 'AGENT') {
+            $conditions[] = 'd.id_service = :actor_service';
+            $params[':actor_service'] = (int)$account['id_service'];
+        } elseif (!empty($_GET['service'])) {
+            $conditions[] = 's.code = :service_code';
+            $params[':service_code'] = trim((string)$_GET['service']);
         }
+        $whereSql = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
 
         $sql = <<<SQL
 SELECT 
@@ -75,6 +79,8 @@ SELECT
   cs.id_prof,
   p.nom AS prof_nom,
   p.prenom AS prof_prenom,
+  s.code AS service_code,
+  s.nom_service,
   ps.duree_min_jours,
   ps.duree_max_jours,
   ps.periode_debut_min,
@@ -109,12 +115,14 @@ LEFT JOIN releve_notes rn ON rn.id_demande = d.id_demande
 LEFT JOIN attestation_scolarite asc_tab ON asc_tab.id_demande = d.id_demande
 LEFT JOIN convention_stage cs ON cs.id_demande = d.id_demande
 LEFT JOIN professeur p ON p.id_prof = cs.id_prof
+LEFT JOIN service s ON s.id_service = d.id_service
 LEFT JOIN parametre_stage ps ON ps.type_stage = cs.type_stage
 $whereSql
 ORDER BY d.date_demande DESC
 SQL;
 
-        $stmt = $pdo->query($sql);
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
         $rows = $stmt->fetchAll();
     } catch (\PDOException $e) {
         error_log('Erreur récupération demandes: ' . $e->getMessage());
@@ -134,8 +142,8 @@ SQL;
             'studentId' => (string)$row['id_etudiant'],
             'documentType' => $docType,
             'status' => $status,
-            'serviceCode' => $isStage ? 'CONVENTION_STAGE' : 'SCOLARITE',
-            'serviceName' => $isStage ? 'Service des Stages' : 'Service Scolarité',
+            'serviceCode' => $row['service_code'],
+            'serviceName' => $row['nom_service'],
             'rejectionReason' => $row['motif'],
             'createdAt' => $row['date_demande'],
             'processedAt' => ($status === 'accepted' || $status === 'rejected') ? $row['date_demande'] : null,
@@ -187,6 +195,8 @@ SQL;
 
 function handle_update_request_status(PDO $pdo, string $id): void
 {
+    $account = staff_require_account($pdo, ['AGENT']);
+    staff_require_request_access($pdo, $id, 403, $account);
     $input = json_decode(file_get_contents('php://input'), true);
     if (!isset($input['status'])) {
         send_error('Statut requis', 400);
@@ -197,7 +207,7 @@ function handle_update_request_status(PDO $pdo, string $id): void
         send_error('Seuls les statuts accepté ou refusé peuvent être enregistrés.', 400);
     }
     $dbStatus = map_status_to_db($frontendStatus);
-    $adminId = !empty($input['adminId']) ? (int)$input['adminId'] : null;
+    $adminId = (int)$account['id_compte'];
     $motif = !empty($input['rejectionReason']) ? trim($input['rejectionReason']) : null;
 
     if ($dbStatus === 'Refusée' && empty($motif)) {
@@ -211,31 +221,6 @@ function handle_update_request_status(PDO $pdo, string $id): void
         send_error('Demande introuvable', 404);
     }
 
-    // Séparation stricte des responsabilités (Rapport de Conception - Figure 1 & Section 3)
-    if ($adminId) {
-        $stmtC = $pdo->prepare('
-            SELECT c.*, s.code AS service_code 
-            FROM compte c 
-            LEFT JOIN service s ON s.id_service = c.id_service 
-            WHERE c.id_compte = :id
-        ');
-        $stmtC->execute([':id' => $adminId]);
-        $compte = $stmtC->fetch();
-
-        if ($compte && $compte['role'] === 'ADMIN') {
-            send_error("Accès refusé : le traitement des demandes est réservé aux agents de service (RG16).", 403);
-        }
-
-        if ($compte && $compte['role'] === 'AGENT') {
-            $isStage = ($demande['type_document'] === 'convention_stage');
-            if ($isStage && $compte['service_code'] !== 'CONVENTION_STAGE') {
-                send_error("Accès refusé : Le traitement des conventions de stage est réservé au Service des Stages.", 403);
-            }
-            if (!$isStage && $compte['service_code'] !== 'SCOLARITE') {
-                send_error("Accès refusé : Le traitement des attestations et relevés de notes est réservé au Service Scolarité.", 403);
-            }
-        }
-    }
 
     $pdo->beginTransaction();
     try {
@@ -280,9 +265,7 @@ function handle_update_request_status(PDO $pdo, string $id): void
             require_once BACKEND_DIR . '/EmailService.php';
             $ref = $demande['numero_reference'];
             $docLabel = document_type_label($demande['type_document']);
-            $serviceLabel = ($demande['type_document'] === 'convention_stage')
-                ? 'Service des Stages'
-                : 'Service Scolarité';
+            $serviceLabel = $account['nom_service'];
 
             if ($dbStatus === 'Traitée') {
                 $subject = "Votre document est prêt - Référence $ref";
@@ -378,6 +361,7 @@ function demande_stage_duration_valid(array $row): ?bool
 
 function handle_get_request_history(PDO $pdo, string $id): void
 {
+    staff_require_request_access($pdo, $id);
     try {
         $stmt = $pdo->prepare('
             SELECT h.*, c.nom, c.prenom, c.role, s.nom_service

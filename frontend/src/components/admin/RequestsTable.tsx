@@ -192,8 +192,8 @@ export function RequestsTable({
   const activeRequest = selectedRequest;
   const canProcessRequest = (request: DocumentRequest) =>
     currentAdmin?.role === "AGENT" &&
-    ((currentAdmin.serviceCode === "CONVENTION_STAGE" && isStage(request)) ||
-      (currentAdmin.serviceCode === "SCOLARITE" && !isStage(request)));
+    request.documentType !== "reclamation" &&
+    (currentAdmin.documentTypes?.includes(request.documentType) ?? false);
   const processable = activeRequest ? canProcessRequest(activeRequest) : false;
 
   const selectRequest = (request: DocumentRequest) => {
@@ -220,7 +220,9 @@ export function RequestsTable({
     const name = `document_${request.referenceNumber}.pdf`;
     if (preview) {
       try {
-        const response = await fetch(getDocumentUrl(request.id, true));
+        const response = await fetch(getDocumentUrl(request.id, true), {
+          credentials: "include",
+        });
         if (!response.ok) {
           let message = `Impossible de générer l'aperçu (${response.status}).`;
           try {
@@ -307,7 +309,6 @@ export function RequestsTable({
       const result = await updateRequestStatus(
         decisionRequest.id,
         status,
-        String(currentAdmin.id),
         decisionReason.trim() || undefined
       );
       await refreshHistory(decisionRequest);

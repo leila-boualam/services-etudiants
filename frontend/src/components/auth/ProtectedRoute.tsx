@@ -22,8 +22,16 @@ export function getHomeRoute(_user: AdminUser): string {
 }
 
 export function ProtectedRoute({ children, roles }: ProtectedRouteProps) {
-  const { isAdminLoggedIn, currentAdmin } = useApp();
+  const { isAdminLoggedIn, currentAdmin, isAuthLoading } = useApp();
   const location = useLocation();
+
+  if (isAuthLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground" role="status">
+        Vérification de la session…
+      </div>
+    );
+  }
 
   // Non connecté : retour à la connexion, en mémorisant la page demandée
   if (!isAdminLoggedIn || !currentAdmin) {

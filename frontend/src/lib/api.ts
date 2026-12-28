@@ -1,7 +1,10 @@
 import type { 
   AdminUser, 
+  AdminService,
+  DocumentType,
   Complaint, 
   DocumentRequest, 
+  StaffAccount,
   Student, 
   RequestHistoryItem, 
   DelayParameter, 
@@ -15,6 +18,16 @@ export class LoginError extends Error {
   ) {
     super(message);
     this.name = "LoginError";
+  }
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
   }
 }
 
@@ -43,6 +56,7 @@ async function fetchJson<T>(path: string, options?: RequestInit): Promise<T> {
         "Content-Type": "application/json",
       },
       ...options,
+      credentials: "include",
     });
 
     if (!res.ok) {
@@ -58,7 +72,7 @@ async function fetchJson<T>(path: string, options?: RequestInit): Promise<T> {
           // Ignorer
         }
       }
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, res.status);
     }
 
     const contentType = res.headers.get("content-type");
@@ -152,8 +166,8 @@ const mapRequest = (r: any): DocumentRequest => {
     academicSupervisor: r.academicSupervisor ? String(r.academicSupervisor) : undefined,
     academicSupervisorId: r.academicSupervisorId ? String(r.academicSupervisorId) : undefined,
 
-    serviceCode: r.serviceCode || (r.documentType === 'convention_stage' ? 'CONVENTION_STAGE' : 'SCOLARITE'),
-    serviceName: r.serviceName || (r.documentType === 'convention_stage' ? 'Service des Stages' : 'Service Scolarité'),
+    serviceCode: r.serviceCode,
+    serviceName: r.serviceName,
 
     hasOverlap: r.hasOverlap === undefined || r.hasOverlap === null ? undefined : Boolean(r.hasOverlap),
     stageDurationValid: r.stageDurationValid === undefined || r.stageDurationValid === null ? null : Boolean(r.stageDurationValid),
@@ -167,7 +181,6 @@ const mapComplaint = (c: any): Complaint => {
     throw new Error("Données réclamation incomplètes");
   }
 
-  const isStage = (c.documentType === 'convention_stage');
 
   return {
     id: String(c.id),
@@ -189,8 +202,8 @@ const mapComplaint = (c: any): Complaint => {
     relatedRequestNumber: c.relatedRequestNumber ? String(c.relatedRequestNumber) : undefined,
     responderName: c.responderName ? String(c.responderName) : undefined,
     documentType: c.documentType,
-    serviceCode: c.serviceCode || (isStage ? 'CONVENTION_STAGE' : 'SCOLARITE'),
-    serviceName: c.serviceName || (isStage ? 'Service des Stages' : 'Service Scolarité'),
+    serviceCode: c.serviceCode,
+    serviceName: c.serviceName,
   };
 };
 
@@ -221,7 +234,6 @@ export async function getRequests(service?: string): Promise<DocumentRequest[]> 
 export async function updateRequestStatus(
   id: string, 
   status: "accepted" | "rejected", 
-  adminId?: string, 
   rejectionReason?: string
 ) {
   return fetchJson<{
@@ -230,7 +242,7 @@ export async function updateRequestStatus(
     emailMessage: string | null;
   }>(`/api/requests/${id}/status`, {
     method: "POST",
-    body: JSON.stringify({ status, adminId, rejectionReason }),
+    body: JSON.stringify({ status, rejectionReason }),
   });
 }
 
@@ -269,6 +281,7 @@ export async function loginAdmin(identifier: string, password: string): Promise<
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ identifier, password }),
+      credentials: "include",
     });
   } catch {
     throw new LoginError("network", "Serveur injoignable");
@@ -294,6 +307,71 @@ export async function loginAdmin(identifier: string, password: string): Promise<
     throw new LoginError("server", "Réponse invalide du serveur");
   }
   return user;
+}
+
+export async function getCurrentStaff(): Promise<AdminUser> {
+  return fetchJson<AdminUser>("/api/session");
+}
+
+export async function logoutAdmin(): Promise<void> {
+  await fetchJson<{ ok: boolean }>("/api/logout", { method: "POST" });
+}
+
+export async function getStaffAccounts(): Promise<StaffAccount[]> {
+  return fetchJson<StaffAccount[]>("/api/admin/accounts");
+}
+
+export async function createStaffAccount(account: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  login: string;
+  password: string;
+  serviceId: number;
+}): Promise<{ ok: boolean; id: string }> {
+  return fetchJson<{ ok: boolean; id: string }>("/api/admin/accounts", {
+    method: "POST",
+    body: JSON.stringify(account),
+  });
+}
+
+export async function updateStaffAccount(
+  id: string,
+  account: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    login: string;
+    serviceId: number;
+    active: boolean;
+  },
+): Promise<{ ok: boolean }> {
+  return fetchJson<{ ok: boolean }>(`/api/admin/accounts/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(account),
+  });
+}
+
+export async function resetStaffAccountPassword(
+  id: string,
+  password: string,
+): Promise<{ ok: boolean }> {
+  return fetchJson<{ ok: boolean }>(
+    `/api/admin/accounts/${encodeURIComponent(id)}/password`,
+    { method: "POST", body: JSON.stringify({ password }) },
+  );
+}
+
+export async function createAdminService(service: {
+  code: string;
+  name: string;
+  documentTypes: Exclude<DocumentType, "reclamation">[];
+  transferDocumentTypes: boolean;
+}): Promise<{ ok: boolean; id: number }> {
+  return fetchJson<{ ok: boolean; id: number }>("/api/admin/services", {
+    method: "POST",
+    body: JSON.stringify(service),
+  });
 }
 
 export async function createRequest(request: {
@@ -346,12 +424,11 @@ export async function createComplaint(complaint: {
 export async function respondToComplaint(
   id: string, 
   response: string, 
-  adminId?: string, 
   resultat?: "Fondée" | "Non fondée" | "Sans objet"
 ): Promise<{ ok: boolean }> {
   return fetchJson<{ ok: boolean }>(`/api/complaints/${id}/response`, {
     method: "POST",
-    body: JSON.stringify({ response, adminId, resultat }),
+    body: JSON.stringify({ response, resultat }),
   });
 }
 
@@ -367,7 +444,6 @@ export async function validateStudent(email: string, apogee: string, cin: string
 
 export async function sendEmailToStudent(
   requestId: string,
-  adminId?: string,
   subject?: string,
   message?: string
 ): Promise<{ ok: boolean; email: string; sent: boolean; message: string }> {
@@ -375,7 +451,7 @@ export async function sendEmailToStudent(
     `/api/requests/${requestId}/send-email`,
     {
       method: "POST",
-      body: JSON.stringify({ adminId, subject, message }),
+      body: JSON.stringify({ subject, message }),
     }
   );
 }
@@ -397,8 +473,8 @@ export async function getSupervisors(): Promise<{ id: number | string; name: str
   return fetchJson<any[]>("/api/supervisors");
 }
 
-export async function getServices(): Promise<{ id_service: number; code: string; nom_service: string }[]> {
-  return fetchJson<{ id_service: number; code: string; nom_service: string }[]>("/api/services");
+export async function getServices(): Promise<AdminService[]> {
+  return fetchJson<AdminService[]>("/api/services");
 }
 
 export async function getDelayParameters(): Promise<DelayParameter[]> {

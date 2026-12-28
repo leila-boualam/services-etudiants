@@ -33,6 +33,7 @@ export default function AdminDashboard() {
     complaints,
     allRequests,
     currentAdmin,
+    services,
     adminServiceFilter,
     setAdminServiceFilter,
   } = useApp();
@@ -73,17 +74,6 @@ export default function AdminDashboard() {
       ? Math.round((stats.resolvedComplaints / totalComplaints) * 100)
       : 0;
 
-  // Calculs comparatifs pour l'administrateur
-  const scolariteRequestsCount = allRequests.filter(
-    (r) =>
-      r.serviceCode === "SCOLARITE" || r.documentType !== "convention_stage",
-  ).length;
-  const stageRequestsCount = allRequests.filter(
-    (r) =>
-      r.serviceCode === "CONVENTION_STAGE" ||
-      r.documentType === "convention_stage",
-  ).length;
-
   // Filter out reclamations from document requests
   const documentRequests = requests.filter(
     (r) => r.documentType !== "reclamation",
@@ -106,16 +96,12 @@ export default function AdminDashboard() {
   const roleTitle =
     currentAdmin?.role === "ADMIN"
       ? "Tableau de Bord Général — Supervision des Services"
-      : currentAdmin?.serviceCode === "CONVENTION_STAGE"
-        ? "Tableau de Bord — Service des Stages"
-        : "Tableau de Bord — Service Scolarité";
+      : `Tableau de Bord — ${currentAdmin?.serviceName ?? "Service"}`;
 
   const roleDesc =
     currentAdmin?.role === "ADMIN"
-      ? "L'administrateur supervise l'activité globale des deux services (Scolarité & Stages)."
-      : currentAdmin?.serviceCode === "CONVENTION_STAGE"
-        ? "Suivi et traitement exclusif des conventions de stage de l'école."
-        : "Suivi et traitement des attestations de scolarité, attestations de réussite et relevés de notes.";
+      ? "L'administrateur supervise l'activité globale de tous les services."
+      : `Suivi des demandes : ${(currentAdmin?.documentTypes ?? []).map((type) => documentTypeLabels[type]).join(", ")}`;
 
   return (
     <AdminLayout>
@@ -153,7 +139,7 @@ export default function AdminDashboard() {
                     {allRequests.length} Demandes
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Scolarité + Stages
+                    Tous les services
                   </p>
                 </div>
                 <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
@@ -162,49 +148,34 @@ export default function AdminDashboard() {
               </CardContent>
             </Card>
 
-            <Card
-              onClick={() => setAdminServiceFilter("SCOLARITE")}
-              className={`cursor-pointer transition-all hover:shadow-md ${adminServiceFilter === "SCOLARITE" ? "border-primary ring-2 ring-primary/20 bg-primary/5" : ""}`}
-            >
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground uppercase">
-                    Service Scolarité
-                  </p>
-                  <p className="text-xl font-bold text-foreground">
-                    {scolariteRequestsCount} Demandes
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Attestations & Relevés
-                  </p>
-                </div>
-                <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600">
-                  <GraduationCap className="w-5 h-5" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              onClick={() => setAdminServiceFilter("CONVENTION_STAGE")}
-              className={`cursor-pointer transition-all hover:shadow-md ${adminServiceFilter === "CONVENTION_STAGE" ? "border-primary ring-2 ring-primary/20 bg-primary/5" : ""}`}
-            >
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground uppercase">
-                    Service des Stages
-                  </p>
-                  <p className="text-xl font-bold text-foreground">
-                    {stageRequestsCount} Conventions
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Initiation, PFA, Tech, PFE
-                  </p>
-                </div>
-                <div className="p-2.5 rounded-xl bg-purple-500/10 text-purple-600">
-                  <Briefcase className="w-5 h-5" />
-                </div>
-              </CardContent>
-            </Card>
+            {services.map((service) => (
+              <Card
+                key={service.id_service}
+                onClick={() => setAdminServiceFilter(service.code)}
+                className={`cursor-pointer transition-all hover:shadow-md ${adminServiceFilter === service.code ? "border-primary ring-2 ring-primary/20 bg-primary/5" : ""}`}
+              >
+                <CardContent className="flex items-center justify-between p-4">
+                  <div>
+                    <p className="text-xs font-medium uppercase text-muted-foreground">
+                      {service.nom_service}
+                    </p>
+                    <p className="text-xl font-bold text-foreground">
+                      {allRequests.filter((request) => request.serviceCode === service.code).length} Demandes
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {service.documentTypes.map((type) => documentTypeLabels[type]).join(" · ")}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-blue-500/10 p-2.5 text-blue-600">
+                    {service.documentTypes.includes("convention_stage") ? (
+                      <Briefcase className="h-5 w-5" />
+                    ) : (
+                      <GraduationCap className="h-5 w-5" />
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         )}
 
