@@ -820,14 +820,6 @@ export function UnifiedRequestForm({
                   </p>
                 )}
               </div>
-              {stageDurationMinMonths !== undefined &&
-                stageDurationMaxMonths !== undefined && (
-                  <p className="text-xs text-muted-foreground">
-                    Durée autorisée pour ce type de stage : de{" "}
-                    {stageDurationMinMonths} à {stageDurationMaxMonths} mois.
-                  </p>
-                )}
-
               <div className="space-y-2">
                 <Label htmlFor="apogee">N° Apogée *</Label>
                 <Input
@@ -1027,6 +1019,13 @@ export function UnifiedRequestForm({
                         </p>
                       )}
                     </div>
+                    {stageDurationMinMonths !== undefined &&
+                      stageDurationMaxMonths !== undefined && (
+                        <p className="text-xs text-muted-foreground">
+                          Durée autorisée pour ce type de stage : de{" "}
+                          {stageDurationMinMonths} à {stageDurationMaxMonths} mois.
+                        </p>
+                      )}
 
                     <div className="space-y-2">
                       <Label>Nature de la réclamation *</Label>
