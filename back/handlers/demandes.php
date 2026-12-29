@@ -192,6 +192,36 @@ SQL;
     send_json($payload);
 }
 
+function handle_track_request(PDO $pdo): void
+{
+    $referenceNumber = trim((string)($_GET['referenceNumber'] ?? ''));
+    if ($referenceNumber === '' || strlen($referenceNumber) > 100) {
+        send_error('Numéro de référence invalide', 400);
+    }
+
+    $stmt = $pdo->prepare(
+        'SELECT numero_reference, type_document, statut
+         FROM demande
+         WHERE numero_reference = :reference
+         LIMIT 1'
+    );
+    $stmt->execute([':reference' => $referenceNumber]);
+    $request = $stmt->fetch();
+
+    if (!$request) {
+        send_json(['found' => false]);
+    }
+
+    send_json([
+        'found' => true,
+        'request' => [
+            'referenceNumber' => (string)$request['numero_reference'],
+            'documentType' => map_document_type((string)$request['type_document']),
+            'status' => map_status((string)$request['statut']),
+        ],
+    ]);
+}
+
 
 function handle_update_request_status(PDO $pdo, string $id): void
 {
