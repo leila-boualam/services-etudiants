@@ -84,11 +84,11 @@ export default function Comptes() {
               <input type="checkbox" checked={resetPassword} onChange={e => setResetPassword(e.target.checked)} />
               Réinitialiser le mot de passe
             </label>}
-            {(!agent || resetPassword) && <label>Nouveau mot de passe (12 caractères minimum)
-              <Input required type="password" autoComplete="new-password" name="password" minLength={12} maxLength={72} />
+            {(!agent || resetPassword) && <label>Nouveau mot de passe (4 caractères minimum)
+              <Input required type="password" autoComplete="new-password" name="password" minLength={4} maxLength={72} />
             </label>}
             {agent && resetPassword && <label>Confirmer le nouveau mot de passe
-              <Input required type="password" autoComplete="new-password" name="confirmation" minLength={12} maxLength={72} />
+              <Input required type="password" autoComplete="new-password" name="confirmation" minLength={4} maxLength={72} />
             </label>}
           </fieldset>
           <div className="flex gap-2">

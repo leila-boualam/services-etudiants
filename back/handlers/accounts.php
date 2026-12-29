@@ -65,8 +65,8 @@ function handle_admin_create_account(PDO $pdo): void
     if (!preg_match('/^[A-Za-z0-9._-]{3,50}$/D', $login)) {
         send_error('L’identifiant doit contenir 3 à 50 caractères (lettres, chiffres, point, tiret ou souligné).', 400);
     }
-    if (mb_strlen($password) < 12 || strlen($password) > 72) {
-        send_error('Le mot de passe doit contenir au moins 12 caractères et au maximum 72 octets.', 400);
+    if (mb_strlen($password) < 4 || strlen($password) > 72) {
+        send_error('Le mot de passe doit contenir au moins 4 caractères et au maximum 72 octets.', 400);
     }
     if (!account_service($pdo, (int)$serviceId)) {
         send_error('Service introuvable.', 400);
@@ -109,8 +109,8 @@ function handle_admin_update_account(PDO $pdo, string $id): void
     $passwordHash = null;
     if (array_key_exists('password', $input)) {
         $password = $input['password'];
-        if (!is_string($password) || mb_strlen($password) < 12 || strlen($password) > 72 || str_contains($password, chr(0))) {
-            send_error('Le mot de passe doit contenir au moins 12 caractères et au maximum 72 octets.', 400);
+        if (!is_string($password) || mb_strlen($password) < 4 || strlen($password) > 72 || str_contains($password, chr(0))) {
+            send_error('Le mot de passe doit contenir au moins 4 caractères et au maximum 72 octets.', 400);
         }
         if ($password !== ($input['confirmation'] ?? null)) {
             send_error('Les mots de passe ne correspondent pas.', 400);
@@ -169,8 +169,8 @@ function handle_admin_reset_account_password(PDO $pdo, string $id): void
     $accountId = filter_var($id, FILTER_VALIDATE_INT);
     $input = account_read_json();
     $password = (string)($input['password'] ?? '');
-    if (!$accountId || mb_strlen($password) < 12 || strlen($password) > 72) {
-        send_error('Mot de passe invalide : 12 caractères minimum et 72 octets maximum.', 400);
+    if (!$accountId || mb_strlen($password) < 4 || strlen($password) > 72) {
+        send_error('Mot de passe invalide : 4 caractères minimum et 72 octets maximum.', 400);
     }
     $stmt = $pdo->prepare(
         'UPDATE compte SET password = :password WHERE id_compte = :id AND role = "AGENT"'
