@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-type Filter = "all" | "open" | "escalated" | "resolved";
+type Filter = "all" | "open" | "resolved";
 
 const PILL =
   "rounded-full border border-input bg-background px-3.5 py-2 text-[13px] text-foreground outline-none focus:border-blue-600";
@@ -25,31 +25,22 @@ export default function AdminReclamations() {
   const isStage = currentAdmin?.serviceCode === "CONVENTION_STAGE";
 
   type C = (typeof complaints)[number];
-  const isEscalated = (c: C) => c.status === "pending" && c.escalated === true;
-  const isOpen = (c: C) => c.status === "pending" && !c.escalated;
+  const isOpen = (c: C) => c.status === "pending";
   const isResolved = (c: C) => c.status === "resolved";
 
   const counts = {
     total: complaints.length,
     open: complaints.filter(isOpen).length,
-    escalated: complaints.filter(isEscalated).length,
     resolved: complaints.filter(isResolved).length,
   };
 
   const filtered = complaints
     .filter((c) => {
       if (filter === "open") return isOpen(c);
-      if (filter === "escalated") return isEscalated(c);
       if (filter === "resolved") return isResolved(c);
       return true;
     })
-    // Les escaladées d'abord, puis les plus récentes
-    .sort((a, b) => {
-      const ea = isEscalated(a) ? 1 : 0;
-      const eb = isEscalated(b) ? 1 : 0;
-      if (ea !== eb) return eb - ea;
-      return b.createdAt.getTime() - a.createdAt.getTime();
-    });
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
   const selected = filtered.find((c) => c.id === selectedId) ?? null;
 
@@ -71,7 +62,6 @@ export default function AdminReclamations() {
   const stats = [
     { label: "Total réclamations", value: counts.total, bar: "bg-blue-600 opacity-30" },
     { label: "Ouvertes", value: counts.open, bar: "bg-amber-500 opacity-60" },
-    { label: "Escaladées", value: counts.escalated, bar: "bg-rose-500 opacity-60" },
     { label: "Clôturées", value: counts.resolved, bar: "bg-emerald-500 opacity-60" },
   ];
 
@@ -84,24 +74,8 @@ export default function AdminReclamations() {
           <small className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</small>
         </div>
 
-        {counts.escalated > 0 && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-rose-500/15 px-3.5 py-3 text-[12.5px] text-rose-700 dark:text-rose-300">
-            <span>
-              <b>{counts.escalated}</b> réclamation(s) non traitée(s) depuis plus de 5 jours
-              {isAdmin ? " : à signaler au service concerné." : " : à traiter en priorité."}
-            </span>
-            <button
-              type="button"
-              onClick={() => setFilter("escalated")}
-              className="rounded-full px-3 py-1 text-xs font-bold shadow-[inset_0_0_0_2px_currentColor] hover:bg-rose-500/10"
-            >
-              Voir les escaladées
-            </button>
-          </div>
-        )}
-
         {/* Cartes de statistiques (.stats) */}
-        <div className="mb-[18px] grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <div className="mb-[18px] grid grid-cols-2 gap-3.5 lg:grid-cols-3">
           {stats.map((s) => (
             <div key={s.label} className="relative overflow-hidden rounded-[14px] border border-border bg-card p-4 shadow-sm">
               <span className="text-[12.5px] font-semibold text-muted-foreground">{s.label}</span>
@@ -136,7 +110,6 @@ export default function AdminReclamations() {
           >
             <option value="all">Tous les états ({counts.total})</option>
             <option value="open">Ouvertes ({counts.open})</option>
-            <option value="escalated">Escaladées ({counts.escalated})</option>
             <option value="resolved">Clôturées ({counts.resolved})</option>
           </select>
         </div>

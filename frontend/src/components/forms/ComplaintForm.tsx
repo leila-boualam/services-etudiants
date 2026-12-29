@@ -44,10 +44,9 @@ const natureLabels: Record<string, string> = {
   "Document erroné": "Document erroné",
 };
 
-// Ce que l'étudiant voit de l'état de sa réclamation (§9.5)
+// État de la réclamation visible par l'étudiant
 const stateLabels: Record<string, string> = {
   Ouverte: "Ouverte (en cours de traitement)",
-  Escaladée: "Escaladée à l'administration",
   Clôturée: "Clôturée",
 };
 

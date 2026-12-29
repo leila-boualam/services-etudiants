@@ -35,12 +35,9 @@ export function Chip({ tone, children }: { tone: ChipTone; children: React.React
   );
 }
 
-/** État d'une réclamation : Ouverte | Escaladée | Clôturée (§9.5) */
-export function ComplaintStateChip({ complaint }: { complaint: Pick<Complaint, "dbStatus" | "status" | "ageDays"> }) {
+/** État d'une réclamation : Ouverte | Clôturée */
+export function ComplaintStateChip({ complaint }: { complaint: Pick<Complaint, "dbStatus" | "status"> }) {
   const state = complaint.dbStatus ?? (complaint.status === "pending" ? "Ouverte" : "Clôturée");
-  if (state === "Escaladée") {
-    return <Chip tone="ko">Escaladée{complaint.ageDays != null ? ` · ${complaint.ageDays} j` : ""}</Chip>;
-  }
   return <Chip tone={state === "Ouverte" ? "wa" : "ok"}>{state}</Chip>;
 }
 
@@ -276,14 +273,6 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint | null }) 
           <p className="m-0 mt-1.5 text-[11.5px] text-muted-foreground">
             Déposée le {fmt(details.relatedRequest.requestDate)}
           </p>
-        </div>
-      )}
-
-      {/* Escalade (§9.5) : alerte visible du service et de l'administrateur */}
-      {!closed && details.escalated && (
-        <div className={`${MSG} bg-rose-500/15 text-rose-700 dark:text-rose-300`}>
-          <b>Réclamation escaladée</b> : non traitée depuis {details.ageDays} jours (délai de traitement : 5 jours).
-          {currentAdmin?.role === "AGENT" ? " À traiter en priorité." : ""}
         </div>
       )}
 

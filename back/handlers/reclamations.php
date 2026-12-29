@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Handlers — Réclamations
- * Tâche 5 : dépôt, instruction, escalade et réponse aux réclamations
+ * Tâche 5 : dépôt, instruction et réponse aux réclamations
  *
  * Routes (déclarées dans back/index.php) :
  *   - GET  /api/complaints                 liste (filtre ?service=SCOLARITE|CONVENTION_STAGE)
@@ -19,15 +19,8 @@ declare(strict_types=1);
  *   RG14 / EF30 : une seule réclamation par demande
  *   RG16        : seuls les agents du service concerné traitent les réclamations ;
  *                 l'administrateur supervise en lecture seule
- *   RG15 / EF33 : réclamation non traitée sous 5 jours => marquée « Escaladée »
- *                 (alerte visible dans le tableau de bord de l'administrateur)
  *   RG17        : CNE / CNIE masqués dans l'application, jamais dans les e-mails
- *
- * L'escalade est CALCULÉE à la lecture (aucune tâche planifiée, aucune colonne en plus) :
- *   Ouverte + âge >= 5 jours => « Escaladée ».
  */
-
-const RECLAMATION_ESCALATION_DAYS = 5;
 
 // ----------------------------------------------------
 // Utilitaires
@@ -53,13 +46,10 @@ function rec_mask_identifier(?string $value): string
     return substr($value, 0, 2) . str_repeat('*', $len - 4) . substr($value, -2);
 }
 
-/** Ouverte | Escaladée | Clôturée */
-function rec_state(string $statut, int $ageDays): string
+/** Ouverte | Clôturée */
+function rec_state(string $statut): string
 {
-    if ($statut === 'Clôturée') {
-        return 'Clôturée';
-    }
-    return $ageDays >= RECLAMATION_ESCALATION_DAYS ? 'Escaladée' : 'Ouverte';
+    return $statut === 'Clôturée' ? 'Clôturée' : 'Ouverte';
 }
 
 function rec_is_stage(?string $documentType): bool
@@ -179,7 +169,6 @@ function handle_get_complaints(PDO $pdo): void
 SELECT
   r.id_reclamation, r.numero_reference, r.date_reclamation, r.nature, r.objet, r.description,
   r.statut, r.resultat, r.reponse, r.date_reponse, r.id_demande,
-  TIMESTAMPDIFF(DAY, r.date_reclamation, NOW()) AS age_jours,
   d.type_document AS demande_type,
   d.numero_reference AS demande_ref,
   s.code AS service_code,
@@ -203,7 +192,7 @@ SQL;
     }
 
     $payload = array_map(function ($row) {
-        $state = rec_state((string)$row['statut'], (int)$row['age_jours']);
+        $state = rec_state((string)$row['statut']);
         return [
             'id' => (string)$row['id_reclamation'],
             'referenceNumber' => $row['numero_reference'],
@@ -215,8 +204,6 @@ SQL;
             'description' => $row['description'],
             'status' => $state === 'Clôturée' ? 'resolved' : 'pending',
             'dbStatus' => $state,
-            'escalated' => $state === 'Escaladée',
-            'ageDays' => (int)$row['age_jours'],
             'result' => $row['resultat'],
             'createdAt' => $row['date_reclamation'],
             'response' => $row['reponse'],
@@ -420,7 +407,6 @@ function handle_get_complaint_details(PDO $pdo, string $id): void
     $sql = <<<SQL
 SELECT
   r.*,
-  TIMESTAMPDIFF(DAY, r.date_reclamation, NOW()) AS age_jours,
   e.email AS etu_email, e.numero_apogee AS etu_apogee, e.cin AS etu_cin,
   e.nom AS etu_nom, e.prenom AS etu_prenom,
   e.date_naissance AS etu_date_naissance, e.lieu_naissance AS etu_lieu_naissance,
@@ -479,7 +465,7 @@ SQL;
         }
     }
 
-    $state = rec_state((string)$row['statut'], (int)$row['age_jours']);
+    $state = rec_state((string)$row['statut']);
     $maskedCin = rec_mask_identifier($row['etu_cin']);
     send_json([
         'id' => (string)$row['id_reclamation'],
@@ -492,8 +478,6 @@ SQL;
         'description' => $row['description'],
         'status' => $state === 'Clôturée' ? 'resolved' : 'pending',
         'dbStatus' => $state,
-        'escalated' => $state === 'Escaladée',
-        'ageDays' => (int)$row['age_jours'],
         'result' => $row['resultat'],
         'createdAt' => $row['date_reclamation'],
         'response' => $row['reponse'],
@@ -537,8 +521,7 @@ function handle_get_student_demands(PDO $pdo): void
 SELECT d.id_demande, d.numero_reference, d.type_document, d.statut, d.date_demande,
        DATEDIFF(CURDATE(), DATE(d.date_demande)) AS age_jours,
        r.numero_reference AS rec_ref, r.nature AS rec_nature, r.statut AS rec_statut,
-       r.resultat AS rec_resultat, r.reponse AS rec_reponse, r.date_reclamation AS rec_date,
-       TIMESTAMPDIFF(DAY, r.date_reclamation, NOW()) AS rec_age
+       r.resultat AS rec_resultat, r.reponse AS rec_reponse, r.date_reclamation AS rec_date
 FROM demande d
 LEFT JOIN reclamation r ON r.id_demande = d.id_demande
 WHERE d.id_etudiant = :etu
@@ -563,7 +546,7 @@ SQL);
             'complaint' => $hasComplaint ? [
                 'referenceNumber' => $r['rec_ref'],
                 'nature' => $r['rec_nature'],
-                'state' => rec_state((string)$r['rec_statut'], (int)$r['rec_age']),
+                'state' => rec_state((string)$r['rec_statut']),
                 'result' => $r['rec_resultat'],
                 'response' => $r['rec_reponse'],
                 'createdAt' => $r['rec_date'],
