@@ -401,10 +401,6 @@ export function RequestsTable({
           value: activeRequest.targetOrganization || "Usage standard",
         },
         {
-          label: "Nombre d'exemplaires",
-          value: String(activeRequest.copiesCount ?? 1),
-        },
-        {
           label: "Année universitaire",
           value: activeRequest.academicYear || "Année en cours",
         },
