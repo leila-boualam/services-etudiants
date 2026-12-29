@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+// Garder les diagnostics PHP hors des réponses PDF et JSON.
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
 require __DIR__ . '/Database.php';
 require __DIR__ . '/helpers.php';
 require_once __DIR__ . '/staff_auth.php';

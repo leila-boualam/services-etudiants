@@ -314,6 +314,17 @@ function send_email_to_student(string $to, string $subject, string $message, boo
         $isDevelopment = in_array($_SERVER['HTTP_HOST'] ?? '', ['localhost', '127.0.0.1', 'localhost:8000', '127.0.0.1:8000']);
     }
     
+    if (!$isDevelopment) {
+        $user = $smtpConfig['username'] ?? $config['smtp_user'] ?? getenv('SMTP_USER');
+        $pass = $smtpConfig['password'] ?? $config['smtp_pass'] ?? getenv('SMTP_PASS');
+        if (!$user || !$pass) {
+            return ['sent' => false, 'message' => 'E-mail non envoyé. Configurez le compte SMTP dans back/email_config.php.'];
+        }
+        if (!class_exists(PHPMailer::class)) {
+            return ['sent' => false, 'message' => 'E-mail non envoyé. PHPMailer est indisponible.'];
+        }
+    }
+
     // Si PHPMailer est disponible, l'utiliser
     if (class_exists('PHPMailer\PHPMailer\PHPMailer')) {
         $mail = new PHPMailer(true);

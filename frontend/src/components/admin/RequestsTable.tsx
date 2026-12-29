@@ -218,49 +218,41 @@ export function RequestsTable({
 
   const handleDownload = async (request: DocumentRequest, preview = false) => {
     const name = `document_${request.referenceNumber}.pdf`;
-    if (preview) {
-      try {
-        const response = await fetch(getDocumentUrl(request.id, true), {
-          credentials: "include",
-        });
-        if (!response.ok) {
-          let message = `Impossible de générer l'aperçu (${response.status}).`;
-          try {
-            const error = await response.json();
-            if (error?.error) message = error.error;
-          } catch {
-            // La réponse peut être une erreur texte ou HTML.
-          }
-          throw new Error(message);
-        }
-
-        const contentType = response.headers.get("content-type") || "";
-        if (!contentType.includes("application/pdf")) {
-          throw new Error("Le serveur n'a pas retourné un fichier PDF valide.");
-        }
-
-        const blob = await response.blob();
-        const nextUrl = URL.createObjectURL(blob);
-        setPreviewUrl((currentUrl) => {
-          if (currentUrl) URL.revokeObjectURL(currentUrl);
-          return nextUrl;
-        });
+    try {
+      const response = await fetch(getDocumentUrl(request.id, preview), {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || "Impossible de récupérer le PDF (" + response.status + ").");
+      }
+      if (!response.headers.get("content-type")?.includes("application/pdf")) {
+        throw new Error("Le serveur n’a pas renvoyé de PDF.");
+      }
+      const blob = await response.blob();
+      const header = await blob.slice(0, 5).text();
+      const tail = await blob.slice(-1024).text();
+      if (header !== "%PDF-" || !tail.includes("%%EOF")) {
+        throw new Error("Le PDF reçu est incomplet ou endommagé.");
+      }
+      const url = URL.createObjectURL(blob);
+      if (preview) {
+        setPreviewUrl(url);
         setPreviewRequest(request);
         setPreviewName(name);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Impossible d'afficher l'aperçu PDF.");
+        return;
       }
-      return;
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = name;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast.success("Téléchargement du document lancé");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de récupérer le PDF.");
     }
-
-    const anchor = document.createElement("a");
-    anchor.href = getDocumentUrl(request.id);
-    anchor.download = name;
-    anchor.style.display = "none";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    toast.success("Téléchargement du document lancé");
   };
 
   const openDecision = (kind: "accept" | "reject", request = activeRequest) => {
