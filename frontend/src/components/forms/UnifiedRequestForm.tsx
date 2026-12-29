@@ -75,6 +75,36 @@ function getRequiredStageMonths(stageType?: StageType): number {
   return 1;
 }
 
+function getStageTypeForStudent(student: Student): StageType | undefined {
+  const program = (student.filiere ?? "").toLowerCase().replace(/\s+/g, "");
+
+  if (/2ap[12]/.test(program)) return "Initiation";
+  if (/cycle1|informatique1/.test(program)) return "Technique";
+  if (/cycle2|informatique2/.test(program)) return "PFA";
+  if (/cycle3|informatique3/.test(program)) return "PFE";
+
+  switch (Number(student.niveau)) {
+    case 1:
+    case 2:
+      return "Initiation";
+    case 3:
+      return "Technique";
+    case 4:
+      return "PFA";
+    case 5:
+      return "PFE";
+    default:
+      return undefined;
+  }
+}
+
+const stageTypeLabels: Record<StageType, string> = {
+  Initiation: "Stage d'Initiation",
+  Technique: "Stage Technique / Application",
+  PFA: "Projet de Fin d'Année (PFA)",
+  PFE: "Projet de Fin d'Études (PFE)",
+};
+
 const baseSchema = z.object({
   email: z.string().email("Format d'email invalide"),
   apogee: z
@@ -94,10 +124,6 @@ const extendedSchema = baseSchema
   .extend({
     academicYear: z.string().optional(),
     semester: z.string().optional(),
-
-    // Attestation scolarite
-    targetOrganization: z.string().optional(),
-    copiesCount: z.string().optional(),
 
     // Convention stage
     stageType: z.enum(["Initiation", "Technique", "PFA", "PFE"]).optional(),
@@ -155,6 +181,13 @@ const extendedSchema = baseSchema
       message:
         "Le numéro de référence de document est obligatoire pour une réclamation",
       path: ["relatedRequestNumber"],
+    },
+  )
+  .refine(
+    (data) => data.documentType !== "convention_stage" || !!data.stageType,
+    {
+      message: "Le type de stage ne peut pas être déterminé pour ce niveau.",
+      path: ["stageType"],
     },
   )
   .refine(
@@ -288,7 +321,6 @@ export function UnifiedRequestForm({
       documentType: initialDocumentType,
       stageType: "Technique",
       nature: "Retard",
-      copiesCount: "1",
     },
   });
 
@@ -298,6 +330,9 @@ export function UnifiedRequestForm({
   const documentType = watch("documentType") as DocumentType;
   const stageType = watch("stageType") as StageType | undefined;
   const stageStartDate = watch("stageStartDate");
+  const studentStageType = verifiedStudent
+    ? getStageTypeForStudent(verifiedStudent)
+    : undefined;
   const relatedRequestNumber = watch("relatedRequestNumber");
   const nature = watch("nature");
   const today = getLocalDateString();
@@ -310,6 +345,12 @@ export function UnifiedRequestForm({
     (demand) => demand.referenceNumber === relatedRequestNumber,
   );
   const allowedComplaintNatures = selectedDemand?.claim.natures ?? [];
+
+  useEffect(() => {
+    setValue("stageType", studentStageType, {
+      shouldValidate: documentType === "convention_stage",
+    });
+  }, [documentType, setValue, studentStageType]);
 
   const validateStudentIdentity = useCallback(
     async (emailVal: string, apogeeVal: string, cinVal: string) => {
@@ -473,8 +514,6 @@ export function UnifiedRequestForm({
           status: "pending" as const,
           academicYear: data.academicYear,
           semester: data.semester,
-          targetOrganization: data.targetOrganization,
-          copiesCount: data.copiesCount ? parseInt(data.copiesCount, 10) : 1,
           stageType: data.stageType,
           stageLocation: data.stageLocation,
           indemnity: data.indemnity,
@@ -514,7 +553,6 @@ export function UnifiedRequestForm({
         documentType: initialDocumentType,
         stageType: "Technique",
         nature: "Retard",
-        copiesCount: "1",
       });
       setVerifiedStudent(null);
       setValidationError(null);
@@ -730,34 +768,6 @@ export function UnifiedRequestForm({
                 </Select>
               </div>
 
-              {/* Formulaire spécifique : Attestation de Scolarité */}
-              {documentType === "attestation_scolarite" && (
-                <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/20 p-4">
-                  <h4 className="font-medium text-foreground">
-                    Détails de l'attestation de scolarité
-                  </h4>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label>Organisme destinataire</Label>
-                      <Input
-                        placeholder="Ex: Consulat, Banque, CNSS..."
-                        {...register("targetOrganization")}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Nombre d'exemplaires (1 à 10)</Label>
-                      <Input
-                        type="number"
-                        min="1"
-                        max="10"
-                        defaultValue="1"
-                        {...register("copiesCount")}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {/* Formulaire spécifique : Réclamation */}
               {documentType === "reclamation" && (
                 <div className="space-y-4 animate-fade-in rounded-lg border border-border bg-muted/30 p-4">
@@ -943,30 +953,16 @@ export function UnifiedRequestForm({
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label>Type de stage *</Label>
-                      <Select
-                        defaultValue="Technique"
-                        onValueChange={(val) =>
-                          setValue("stageType", val as StageType)
-                        }
-                      >
-                        <SelectTrigger className="bg-background">
-                          <SelectValue placeholder="Type de stage" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Initiation">
-                            Stage d'Initiation
-                          </SelectItem>
-                          <SelectItem value="Technique">
-                            Stage Technique / Application
-                          </SelectItem>
-                          <SelectItem value="PFA">
-                            Projet de Fin d'Année (PFA)
-                          </SelectItem>
-                          <SelectItem value="PFE">
-                            Projet de Fin d'Études (PFE)
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div className="flex min-h-10 items-center rounded-md border border-input bg-background px-3 py-2 text-sm">
+                        {studentStageType
+                          ? stageTypeLabels[studentStageType]
+                          : "Type de stage non déterminé"}
+                      </div>
+                      {errors.stageType && (
+                        <p className="text-xs text-destructive">
+                          {errors.stageType.message}
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label>Sujet / Intitulé du stage *</Label>
