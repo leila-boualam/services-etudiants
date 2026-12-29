@@ -71,8 +71,8 @@ function PhonePreview() {
   const isShowingRequests = phoneView === "requests";
 
   return (
-    <div className="absolute right-[13%] top-[9%] z-10 h-[76%] w-[46%] rounded-[2.4rem] border-[7px] border-[#11131a] bg-white p-2 shadow-2xl phone-float sm:right-[15%] sm:top-[8%] sm:h-[82%] sm:w-[42%] sm:rounded-[2.8rem] sm:border-[9px] lg:h-[84%] lg:w-[40%]">
-      <div className="h-full overflow-hidden rounded-[1.8rem] bg-white">
+    <div className="absolute right-[13%] top-[9%] z-10 h-[76%] w-[46%] rounded-[2.4rem] border-[7px] border-[#11131a] bg-card p-2 shadow-2xl phone-float sm:right-[15%] sm:top-[8%] sm:h-[82%] sm:w-[42%] sm:rounded-[2.8rem] sm:border-[9px] lg:h-[84%] lg:w-[40%]">
+      <div className="h-full overflow-hidden rounded-[1.8rem] bg-card">
         <div className="bg-blue-700 px-3 py-5 text-center text-white sm:px-4 sm:py-7">
           <p className="text-sm font-bold sm:text-base">
             {isShowingRequests ? "Mes demandes" : "S’identifier"}
@@ -84,46 +84,46 @@ function PhonePreview() {
         {isShowingRequests ? (
           <div key="requests" className="space-y-2.5 p-2.5 sm:space-y-3 sm:p-3">
             <div
-              className="phone-card-enter rounded-xl border border-slate-200 p-2.5 sm:p-3"
+              className="phone-card-enter rounded-xl border border-border p-2.5 sm:p-3"
               style={{ animationDelay: "0ms" }}
             >
               <div className="flex items-center justify-between gap-1">
-                <p className="text-[9px] font-semibold text-slate-800 sm:text-[11px]">Relevé de notes</p>
-                <Clock3 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                <p className="text-[9px] font-semibold text-foreground sm:text-[11px]">Relevé de notes</p>
+                <Clock3 className="h-3.5 w-3.5 shrink-0 text-primary" />
               </div>
-              <div className="mt-2 h-1.5 rounded-full bg-slate-200">
+              <div className="mt-2 h-1.5 rounded-full bg-border">
                 <div className="phone-progress-fill h-1.5 w-2/5 rounded-full bg-blue-600" />
               </div>
-              <p className="mt-1 text-[8px] text-slate-500 sm:text-[9px]">En attente</p>
+              <p className="mt-1 text-[8px] text-muted-foreground sm:text-[9px]">En attente</p>
             </div>
             <div
-              className="phone-card-enter rounded-xl border border-slate-200 p-2.5 sm:p-3"
+              className="phone-card-enter rounded-xl border border-border p-2.5 sm:p-3"
               style={{ animationDelay: "350ms" }}
             >
               <div className="flex items-center justify-between gap-1">
-                <p className="text-[9px] font-semibold text-slate-800 sm:text-[11px]">Attestation</p>
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <p className="text-[9px] font-semibold text-foreground sm:text-[11px]">Attestation</p>
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
               </div>
               <div className="mt-2 h-1.5 rounded-full bg-emerald-600" />
-              <p className="mt-1 text-[8px] text-slate-500 sm:text-[9px]">Traitée</p>
+              <p className="mt-1 text-[8px] text-muted-foreground sm:text-[9px]">Traitée</p>
             </div>
             <div
-              className="phone-card-enter rounded-xl border border-slate-200 p-2.5 sm:p-3"
+              className="phone-card-enter rounded-xl border border-border p-2.5 sm:p-3"
               style={{ animationDelay: "700ms" }}
             >
-              <p className="text-[9px] font-semibold text-slate-800 sm:text-[11px]">Convention de stage</p>
-              <div className="mt-2 h-1.5 rounded-full bg-slate-200" />
-              <p className="mt-1 text-[8px] text-slate-500 sm:text-[9px]">Suivi disponible</p>
+              <p className="text-[9px] font-semibold text-foreground sm:text-[11px]">Convention de stage</p>
+              <div className="mt-2 h-1.5 rounded-full bg-border" />
+              <p className="mt-1 text-[8px] text-muted-foreground sm:text-[9px]">Suivi disponible</p>
             </div>
           </div>
         ) : (
           <div key="login" className="space-y-2.5 p-3 phone-form-enter sm:p-4">
             {["E-mail étudiant", "N° Apogée", "CIN"].map((label, index) => (
               <div key={label}>
-                <p className="mb-1 text-[8px] font-semibold text-slate-500 sm:text-[9px]">{label}</p>
+                <p className="mb-1 text-[8px] font-semibold text-muted-foreground sm:text-[9px]">{label}</p>
                 <div
-                  className={`min-h-7 rounded-lg border px-2 py-1.5 text-[8px] font-semibold text-slate-700 transition-colors sm:text-[9px] ${
-                    activeField === index ? "border-blue-500 shadow-[0_0_0_2px_#e3ecff]" : "border-slate-200"
+                  className={`min-h-7 rounded-lg border px-2 py-1.5 text-[8px] font-semibold text-foreground transition-colors sm:text-[9px] ${
+                    activeField === index ? "border-blue-500 shadow-[0_0_0_2px_hsl(var(--primary)/0.2)]" : "border-border"
                   }`}
                 >
                   {typedFields[index]}
@@ -154,33 +154,33 @@ function RequestIllustration() {
       className="relative mx-auto h-[420px] w-full max-w-[700px] sm:h-[520px] lg:h-[620px]"
     >
       <div className="absolute inset-y-4 right-0 w-[78%] rounded-[42%_0_0_42%] bg-[#1554e9] sm:inset-y-0" />
-      <div className="absolute left-[5%] top-[15%] h-[58%] w-[47%] rotate-[-8deg] rounded-xl bg-slate-100 p-5 text-slate-900 shadow-2xl sm:left-[7%] sm:top-[17%]">
-        <p className="text-xs font-bold text-blue-700 sm:text-sm">Attestation de scolarité</p>
+      <div className="absolute left-[5%] top-[15%] h-[58%] w-[47%] rotate-[-8deg] rounded-xl bg-muted p-5 text-foreground shadow-2xl sm:left-[7%] sm:top-[17%]">
+        <p className="text-xs font-bold text-primary sm:text-sm">Attestation de scolarité</p>
         <div className="mt-5 space-y-2.5">
           <div className="h-2 rounded-full bg-slate-300" />
-          <div className="h-2 w-4/5 rounded-full bg-slate-200" />
-          <div className="h-2 w-11/12 rounded-full bg-slate-200" />
-          <div className="h-2 w-3/5 rounded-full bg-slate-200" />
+          <div className="h-2 w-4/5 rounded-full bg-border" />
+          <div className="h-2 w-11/12 rounded-full bg-border" />
+          <div className="h-2 w-3/5 rounded-full bg-border" />
         </div>
       </div>
-      <div className="absolute right-[2%] top-[18%] h-[56%] w-[42%] rotate-[8deg] rounded-xl bg-slate-100 p-5 text-slate-900 shadow-2xl sm:right-[4%] sm:top-[19%]">
-        <p className="text-xs font-bold text-blue-700 sm:text-sm">Convention de stage</p>
+      <div className="absolute right-[2%] top-[18%] h-[56%] w-[42%] rotate-[8deg] rounded-xl bg-muted p-5 text-foreground shadow-2xl sm:right-[4%] sm:top-[19%]">
+        <p className="text-xs font-bold text-primary sm:text-sm">Convention de stage</p>
         <div className="mt-5 space-y-2.5">
           <div className="h-2 rounded-full bg-slate-300" />
-          <div className="h-2 w-4/5 rounded-full bg-slate-200" />
-          <div className="h-2 w-11/12 rounded-full bg-slate-200" />
-          <div className="h-2 w-3/5 rounded-full bg-slate-200" />
+          <div className="h-2 w-4/5 rounded-full bg-border" />
+          <div className="h-2 w-11/12 rounded-full bg-border" />
+          <div className="h-2 w-3/5 rounded-full bg-border" />
         </div>
       </div>
-      <div className="absolute left-[20%] top-[35%] h-[57%] w-[40%] rotate-[-3deg] rounded-xl bg-white p-5 text-slate-900 shadow-2xl sm:left-[22%] sm:top-[35%]">
-        <p className="text-xs font-bold text-blue-700 sm:text-sm">Relevé de notes</p>
+      <div className="absolute left-[20%] top-[35%] h-[57%] w-[40%] rotate-[-3deg] rounded-xl bg-card p-5 text-foreground shadow-2xl sm:left-[22%] sm:top-[35%]">
+        <p className="text-xs font-bold text-primary sm:text-sm">Relevé de notes</p>
         <div className="mt-5 space-y-2.5">
           <div className="h-2 rounded-full bg-slate-300" />
-          <div className="h-2 w-4/5 rounded-full bg-slate-200" />
-          <div className="h-2 w-11/12 rounded-full bg-slate-200" />
-          <div className="h-2 w-3/5 rounded-full bg-slate-200" />
-          <div className="mt-6 flex items-center gap-2 text-[10px] font-medium text-slate-500 sm:text-xs">
-            <FileText className="h-4 w-4 text-blue-600" />
+          <div className="h-2 w-4/5 rounded-full bg-border" />
+          <div className="h-2 w-11/12 rounded-full bg-border" />
+          <div className="h-2 w-3/5 rounded-full bg-border" />
+          <div className="mt-6 flex items-center gap-2 text-[10px] font-medium text-muted-foreground sm:text-xs">
+            <FileText className="h-4 w-4 text-primary" />
             Documents étudiants
           </div>
         </div>
@@ -234,18 +234,18 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <section className="relative isolate overflow-hidden bg-[#0d0f17] py-12 text-white sm:py-16 lg:min-h-[calc(100vh-4rem)] lg:py-12">
+      <section className="relative isolate overflow-hidden bg-accent dark:bg-background py-12 text-foreground sm:py-16 lg:min-h-[calc(100vh-4rem)] lg:py-12">
         <div className="pointer-events-none absolute inset-0 opacity-[0.08] [background-image:radial-gradient(#9fb9ff_1px,transparent_1px)] [background-size:28px_28px]" />
         <div className="container relative grid items-center gap-8 lg:min-h-[calc(100vh-6rem)] lg:grid-cols-[1fr_1.05fr] lg:gap-4">
           <div className="z-10 max-w-2xl py-4 sm:py-8 lg:py-12">
-            <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-400/30 bg-blue-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-200 sm:text-sm">
+            <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-400/30 bg-blue-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary sm:text-sm">
               Espace étudiant · ENSA Tétouan
             </p>
-            <h1 className="max-w-2xl font-sans text-4xl font-bold leading-[1.1] tracking-tight text-white sm:text-5xl lg:text-6xl">
+            <h1 className="max-w-2xl font-sans text-4xl font-bold leading-[1.1] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
               Vos documents administratifs,{" "}
-              <span className="text-blue-400">sans faire la queue</span>
+              <span className="text-primary">sans faire la queue</span>
             </h1>
-            <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
+            <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
               Demandez une attestation de scolarité, une attestation de réussite,
               un relevé de notes ou une convention de stage, puis suivez votre
               demande jusqu’à sa réception.
@@ -253,7 +253,7 @@ const Index = () => {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button
                 type="button"
-                className="h-12 rounded-full bg-blue-600 px-7 text-base font-semibold text-white shadow-lg shadow-blue-950/30 hover:bg-blue-500"
+                className="h-12 rounded-full bg-blue-600 px-7 text-base font-semibold text-white shadow-lg shadow-blue-950/30 hover:bg-blue-700"
                 onClick={() => openRequestPanel()}
               >
                 Faire une demande
@@ -261,7 +261,7 @@ const Index = () => {
               <Button
                 asChild
                 variant="outline"
-                className="h-12 rounded-full border-2 border-blue-600 bg-transparent px-7 text-base font-semibold text-blue-300 hover:bg-blue-600/10 hover:text-white"
+                className="h-12 rounded-full border-2 border-blue-600 bg-transparent px-7 text-base font-semibold text-primary hover:bg-blue-600/10 hover:text-primary"
               >
                 <Link to="/suivi">Suivre ma demande</Link>
               </Button>

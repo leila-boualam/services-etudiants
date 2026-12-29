@@ -33,12 +33,14 @@ const navItems = [
 
 interface AdminSidebarProps {
   isCollapsed?: boolean;
+  onMouseCollapse?: (collapsed: boolean | null) => void;
   onToggleCollapse?: () => void;
   onNavigate?: () => void;
 }
 
 export function AdminSidebar({
   isCollapsed = false,
+  onMouseCollapse,
   onToggleCollapse,
   onNavigate,
 }: AdminSidebarProps) {
@@ -73,6 +75,13 @@ export function AdminSidebar({
   return (
     <TooltipProvider delayDuration={150}>
       <aside
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") onMouseCollapse?.(false);
+          else onMouseCollapse?.(null);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") onMouseCollapse?.(true);
+        }}
         className={cn(
           "fixed left-0 top-0 z-40 h-screen border-r border-border bg-background transition-all duration-300 ease-in-out",
           isCollapsed ? "w-20" : "w-72",
@@ -125,7 +134,7 @@ export function AdminSidebar({
                 <span className="truncate font-sans text-sm font-bold text-foreground">
                   Services Étudiants
                 </span>
-                <span className="truncate text-[10px] font-semibold tracking-[0.16em] text-blue-600">
+                <span className="truncate text-[10px] font-semibold tracking-[0.16em] text-primary">
                   ENSA Tétouan
                 </span>
               </div>
@@ -186,7 +195,7 @@ export function AdminSidebar({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div className="mb-2.5 flex justify-center">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-muted text-blue-600">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-muted text-primary">
                       <Building2 className="h-5 w-5" />
                     </div>
                   </div>
@@ -212,7 +221,7 @@ export function AdminSidebar({
                       "rounded-full border-0 px-2.5 py-0.5 text-[10px] font-semibold",
                       currentAdmin?.role === "ADMIN"
                         ? "bg-blue-600 text-white hover:bg-blue-600"
-                        : "bg-blue-600/10 text-blue-600 hover:bg-blue-600/10",
+                        : "bg-blue-600/10 text-primary hover:bg-blue-600/10",
                     )}
                   >
                     <ShieldCheck className="mr-1 h-3 w-3" />
@@ -226,7 +235,7 @@ export function AdminSidebar({
                 </p>
                 <div className="border-t border-border pt-2">
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                    <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                    <Building2 className="h-3.5 w-3.5 shrink-0 text-primary" />
                     <span className="truncate">{serviceTitle}</span>
                   </p>
                   <p className="mt-0.5 break-words pl-5 text-[11px] leading-relaxed text-muted-foreground">

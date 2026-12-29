@@ -57,9 +57,9 @@ interface Criterion {
 }
 
 const statusColors = {
-  pending: "border-[#f2d27a] bg-[#fff4d6] text-[#9a6500]",
-  accepted: "border-[#b9e7ce] bg-[#e8f8ef] text-[#138a5b]",
-  rejected: "border-[#f2b9bf] bg-[#fde8ea] text-[#d22c3c]",
+  pending: "border-warning/40 bg-warning/10 text-warning",
+  accepted: "border-success/40 bg-success/10 text-success",
+  rejected: "border-destructive/40 bg-destructive/10 text-destructive",
 };
 
 const isStage = (request: DocumentRequest) => request.documentType === "convention_stage";
@@ -557,10 +557,10 @@ export function RequestsTable({
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-border bg-muted/40">
-                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-blue-600">Réf.</th>
-                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-blue-600">Étudiant</th>
-                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-blue-600">Document</th>
-                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-blue-600">État</th>
+                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-primary">Réf.</th>
+                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-primary">Étudiant</th>
+                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-primary">Document</th>
+                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-primary">État</th>
               </tr>
             </thead>
             <tbody>
@@ -624,12 +624,12 @@ export function RequestsTable({
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-border bg-muted/40">
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Réf.</th>
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Étudiant</th>
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Document</th>
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Date</th>
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">État</th>
-                <th className="px-3 py-3 text-right text-sm font-semibold text-blue-600">Actions</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">Réf.</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">Étudiant</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">Document</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">Date</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">État</th>
+                <th className="px-3 py-3 text-right text-sm font-semibold text-primary">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -703,8 +703,8 @@ export function RequestsTable({
   return (
     <>
       {currentAdmin?.role === "ADMIN" && (
-        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#c9d8f5] bg-muted/40 px-4 py-3 text-sm text-blue-600">
-          <ShieldAlert className="h-5 w-5 shrink-0 text-blue-600" />
+        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-primary/30 bg-muted/40 px-4 py-3 text-sm text-primary">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-primary" />
           <span>
             <strong>Supervision uniquement :</strong> lecture seule. Les décisions sont réservées au service compétent.
           </span>
@@ -777,9 +777,9 @@ export function RequestsTable({
                     <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
                       <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                         {isStage(request) ? (
-                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-primary" />
                         ) : (
-                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-primary" />
                         )}
                         <span className="truncate">
                           {documentTypeLabels[request.documentType]}
@@ -791,7 +791,7 @@ export function RequestsTable({
                         <ChevronRight
                           className={cn(
                             "h-3.5 w-3.5 transition-transform",
-                            isSelected ? "translate-x-0.5 text-blue-600" : "text-muted-foreground group-hover:translate-x-0.5"
+                            isSelected ? "translate-x-0.5 text-primary" : "text-muted-foreground group-hover:translate-x-0.5"
                           )}
                         />
                       </div>
@@ -858,9 +858,9 @@ export function RequestsTable({
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1 font-medium text-foreground">
                         {isStage(activeRequest) ? (
-                          <Briefcase className="h-3.5 w-3.5 text-blue-600" />
+                          <Briefcase className="h-3.5 w-3.5 text-primary" />
                         ) : (
-                          <FileText className="h-3.5 w-3.5 text-blue-600" />
+                          <FileText className="h-3.5 w-3.5 text-primary" />
                         )}
                         {documentTypeLabels[activeRequest.documentType]}
                       </span>
@@ -879,7 +879,7 @@ export function RequestsTable({
                 {/* 2. Section Informations de l'étudiant */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-primary">
                       <User className="h-4 w-4" />
                     </div>
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
@@ -901,7 +901,7 @@ export function RequestsTable({
                 {/* 3. Section Détails spécifiques de la demande */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-primary">
                       {isStage(activeRequest) ? (
                         <Briefcase className="h-4 w-4" />
                       ) : (
@@ -929,7 +929,7 @@ export function RequestsTable({
                 <section className="rounded-xl border border-border bg-muted/40 p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/10 text-primary">
                         <FileCheck2 className="h-4 w-4" />
                       </div>
                       <div>
@@ -1059,7 +1059,7 @@ export function RequestsTable({
                 {/* 6. Chronologie de la demande */}
                 <section className="space-y-3 pt-1">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-primary">
                       <History className="h-4 w-4" />
                     </div>
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
@@ -1096,7 +1096,7 @@ export function RequestsTable({
                               aria-hidden="true"
                               className={cn(
                                 "absolute -left-[25px] top-4 h-3 w-3 rounded-full border-2 border-background",
-                                deliveryFailed ? "bg-destructive" : "bg-blue-600"
+                                deliveryFailed ? "bg-rose-700" : "bg-blue-600"
                               )}
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2">

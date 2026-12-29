@@ -103,12 +103,12 @@ export default function AdminLogin() {
           />
         </div>
 
-        <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-600/20 bg-blue-600/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">
+        <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-600/20 bg-blue-600/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
           Espace Admin / Services
         </p>
 
         <h1 className="mb-2 font-sans text-[24px] font-bold tracking-tight text-foreground">
-          Connexion à <span className="text-blue-600">l'espace services</span>
+          Connexion à <span className="text-primary">l'espace services</span>
         </h1>
         <p className="mb-2 text-[12.5px] leading-relaxed text-muted-foreground">
           Réservé aux agents du Service Scolarité, du Service des Stages et à
@@ -132,13 +132,13 @@ export default function AdminLogin() {
               placeholder="prenom.nom@ensatetouan.ac.ma"
               aria-invalid={!!errors.identifier}
               className={`w-full rounded-[10px] border bg-background py-2.5 pl-10 pr-3 text-[13.5px] text-foreground outline-none transition focus:border-blue-600 ${
-                errors.identifier ? "border-[#c0334d]" : "border-input"
+                errors.identifier ? "border-destructive" : "border-input"
               }`}
               {...register("identifier")}
             />
           </div>
           {errors.identifier && (
-            <p className="mt-1 text-xs text-[#c0334d]">
+            <p className="mt-1 text-xs text-destructive">
               {errors.identifier.message}
             </p>
           )}
@@ -158,7 +158,7 @@ export default function AdminLogin() {
               placeholder="••••••••"
               aria-invalid={!!errors.password}
               className={`w-full rounded-[10px] border bg-background py-2.5 pl-10 pr-11 text-[13.5px] text-foreground outline-none transition focus:border-blue-600 ${
-                errors.password ? "border-[#c0334d]" : "border-input"
+                errors.password ? "border-destructive" : "border-input"
               }`}
               {...register("password")}
             />
@@ -180,14 +180,14 @@ export default function AdminLogin() {
             </button>
           </div>
           {errors.password && (
-            <p className="mt-1 text-xs text-[#c0334d]">
+            <p className="mt-1 text-xs text-destructive">
               {errors.password.message}
             </p>
           )}
 
           <div aria-live="polite">
             {error && (
-              <div className="mt-3 flex items-start gap-2 rounded-[10px] bg-[#fde6ea] p-3 text-[12.5px] leading-relaxed text-[#c0334d]">
+              <div className="mt-3 flex items-start gap-2 rounded-[10px] bg-destructive/10 p-3 text-[12.5px] leading-relaxed text-destructive">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -198,7 +198,7 @@ export default function AdminLogin() {
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-[22px] py-[11px] text-[13.5px] font-bold text-white shadow-lg shadow-blue-950/10 transition hover:-translate-y-px hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-[22px] py-[11px] text-[13.5px] font-bold text-white shadow-lg shadow-blue-950/10 transition hover:-translate-y-px hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isLoading ? (
                 <>

@@ -6,16 +6,16 @@ import { RequestStatus, documentTypeLabels } from "@/types";
 import { GraduationCap, Check, X, Bell } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
-const REPARTITION_COLORS = ["#2563eb", "#f59e0b", "#db2777", "#38bdf8"];
+const REPARTITION_COLORS = ["var(--chart-blue)", "var(--chart-amber)", "var(--chart-pink)", "var(--chart-cyan)"];
 
 // Pastilles de statut (couleurs de la maquette)
 const STATUS_BADGE: Record<
   RequestStatus,
   { label: string; className: string }
 > = {
-  pending: { label: "En attente", className: "bg-[#fff0d1] text-[#9a6400]" },
-  accepted: { label: "Traitée", className: "bg-[#dff5ec] text-[#12805c]" },
-  rejected: { label: "Refusée", className: "bg-[#fde6ea] text-[#c0334d]" },
+  pending: { label: "En attente", className: "bg-warning/10 text-warning" },
+  accepted: { label: "Traitée", className: "bg-success/10 text-success" },
+  rejected: { label: "Refusée", className: "bg-destructive/10 text-destructive" },
 };
 
 // Lignes de la répartition pour la Scolarité

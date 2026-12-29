@@ -166,7 +166,7 @@ export default function AdminDashboard() {
                       {service.documentTypes.map((type) => documentTypeLabels[type]).join(" · ")}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-blue-500/10 p-2.5 text-blue-600">
+                  <div className="rounded-xl bg-blue-500/10 p-2.5 text-primary">
                     {service.documentTypes.includes("convention_stage") ? (
                       <Briefcase className="h-5 w-5" />
                     ) : (

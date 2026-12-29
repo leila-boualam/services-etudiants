@@ -48,7 +48,7 @@ const INP =
   "w-full rounded-[10px] border border-input bg-background px-3 py-2.5 text-[13.5px] text-foreground outline-none transition focus:border-blue-600";
 const FLD = "mb-1 mt-3 block text-[12.5px] font-semibold text-muted-foreground";
 const BTN =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-[22px] py-[11px] text-[13.5px] font-bold text-white transition hover:-translate-y-px hover:bg-blue-500 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-[22px] py-[11px] text-[13.5px] font-bold text-white transition hover:-translate-y-px hover:bg-blue-700 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40";
 const SUBSEC = "mt-3 rounded-xl border border-border bg-background p-3.5";
 const SUBSEC_TITLE = "m-0 mb-2 font-sans text-[13px] font-extrabold text-blue-600 dark:text-blue-400";
 const MSG = "mt-3 rounded-[10px] px-3 py-2.5 text-[12.5px] leading-normal";

@@ -51,7 +51,7 @@ const RequestTracker = () => {
           label: "En attente",
           variant: "secondary" as const,
           icon: Clock,
-          color: "text-yellow-600"
+          color: "text-warning"
         };
       case "accepted":
       case "approved":
@@ -60,14 +60,14 @@ const RequestTracker = () => {
           label: "Traité",
           variant: "default" as const,
           icon: CheckCircle,
-          color: "text-green-600"
+          color: "text-success"
         };
       case "rejected":
         return {
           label: "Refusé",
           variant: "destructive" as const,
           icon: XCircle,
-          color: "text-red-600"
+          color: "text-destructive"
         };
       default:
         return {

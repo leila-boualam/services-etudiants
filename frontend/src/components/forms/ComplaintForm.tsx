@@ -35,7 +35,7 @@ const INP_ERR = "border-rose-500";
 const FLD = "mb-1 mt-3 block text-[12.5px] font-semibold text-muted-foreground";
 const ERR = "mt-1 text-xs text-rose-600 dark:text-rose-400";
 const BTN =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-[22px] py-[11px] text-[13.5px] font-bold text-white transition hover:-translate-y-px hover:bg-blue-500 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-[22px] py-[11px] text-[13.5px] font-bold text-white transition hover:-translate-y-px hover:bg-blue-700 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40";
 
 const natureLabels: Record<string, string> = {
   Retard: "Retard de traitement",

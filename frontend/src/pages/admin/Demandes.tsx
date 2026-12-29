@@ -206,12 +206,12 @@ export default function AdminDemandes() {
             {/* Recherche et filtres */}
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative flex-1 sm:w-64 sm:flex-initial">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   placeholder="Nom, Apogée, référence..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="h-9 rounded-full border-slate-200 bg-slate-50/70 pl-9 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus-visible:ring-blue-500/30 dark:border-border dark:bg-background dark:text-foreground"
+                  className="h-9 rounded-full border-slate-200 bg-slate-50/70 pl-9 pr-4 text-sm text-slate-700 placeholder:text-muted-foreground focus-visible:ring-blue-500/30 dark:border-border dark:bg-background dark:text-foreground"
                 />
               </div>
 
@@ -315,7 +315,7 @@ export default function AdminDemandes() {
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[11px] tabular-nums",
                       stageTypeFilter === "all"
-                        ? "bg-white/20 text-white"
+                        ? "bg-white/20 text-white dark:bg-primary-foreground/10 dark:text-primary-foreground"
                         : "bg-slate-100 text-slate-700 dark:bg-muted dark:text-muted-foreground"
                     )}
                   >
@@ -342,7 +342,7 @@ export default function AdminDemandes() {
                         className={cn(
                           "rounded-full px-2 py-0.5 text-[11px] tabular-nums",
                           active
-                            ? "bg-white/20 text-white"
+                            ? "bg-white/20 text-white dark:bg-primary-foreground/10 dark:text-primary-foreground"
                             : "bg-slate-100 text-slate-700 dark:bg-muted dark:text-muted-foreground"
                         )}
                       >
