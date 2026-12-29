@@ -106,6 +106,17 @@ function handle_admin_update_account(PDO $pdo, string $id): void
     $email = trim((string)($input['email'] ?? ''));
     $login = trim((string)($input['login'] ?? ''));
     $active = $input['active'] ?? null;
+    $passwordHash = null;
+    if (array_key_exists('password', $input)) {
+        $password = $input['password'];
+        if (!is_string($password) || mb_strlen($password) < 12 || strlen($password) > 72 || str_contains($password, chr(0))) {
+            send_error('Le mot de passe doit contenir au moins 12 caractères et au maximum 72 octets.', 400);
+        }
+        if ($password !== ($input['confirmation'] ?? null)) {
+            send_error('Les mots de passe ne correspondent pas.', 400);
+        }
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+    }
 
     if (!$accountId || $lastName === '' || $firstName === '' || !$serviceId || !is_bool($active)) {
         send_error('Informations de compte incomplètes.', 400);
@@ -130,7 +141,7 @@ function handle_admin_update_account(PDO $pdo, string $id): void
         $stmt = $pdo->prepare(
             'UPDATE compte
              SET nom = :nom, prenom = :prenom, email = :email, login = :login,
-                 id_service = :service, actif = :active
+                 id_service = :service, actif = :active, password = COALESCE(:new_hash, password)
              WHERE id_compte = :id AND role = "AGENT"'
         );
         $stmt->execute([
@@ -140,6 +151,7 @@ function handle_admin_update_account(PDO $pdo, string $id): void
             ':login' => $login,
             ':service' => (int)$serviceId,
             ':active' => $active ? 1 : 0,
+            ':new_hash' => $passwordHash,
             ':id' => (int)$accountId,
         ]);
     } catch (PDOException $e) {

@@ -74,14 +74,16 @@ export default function AdminLogin() {
       navigate(safeFrom ?? getHomeRoute(user), { replace: true });
     } catch (e) {
       // Message unique : on ne révèle jamais si c'est l'identifiant ou le mot de passe qui est faux
-      if (e instanceof LoginError && e.kind === "network") {
+      if (e instanceof LoginError && e.kind === "inactive") {
+        setError(e.message);
+      } else if (e instanceof LoginError && e.kind === "network") {
         setError("Serveur injoignable. Vérifiez votre connexion et réessayez.");
       } else if (e instanceof LoginError && e.kind === "server") {
         setError(
           "Le service est momentanément indisponible. Réessayez dans quelques instants.",
         );
       } else {
-        setError("E-mail ou mot de passe incorrect (ou compte désactivé).");
+        setError("Identifiant ou mot de passe incorrect.");
       }
     } finally {
       setIsLoading(false);

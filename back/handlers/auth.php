@@ -11,7 +11,7 @@ declare(strict_types=1);
  *
  * Règles du cahier des charges (§3.3, EF18) :
  *   - identifiant + mot de passe ;
- *   - message UNIQUE en cas d'erreur (on ne dit jamais ce qui est faux) ;
+ *   - message commun en cas d’identifiants incorrects ;
  *   - un compte désactivé ne peut pas se connecter ;
  *   - un compte appartient à un service (AGENT) ou est ADMIN.
  */
@@ -19,7 +19,7 @@ declare(strict_types=1);
 // Hash bcrypt factice : sert à faire le même travail quand le compte n'existe pas,
 // pour que le temps de réponse ne révèle pas si l'identifiant existe.
 const LOGIN_DUMMY_HASH = '$2y$10$.ajLuUziAHbVRR8XxbOr3.BuHmSivZ8W7Ihkmsmoop4hHWSUOHrJm';
-const LOGIN_ERROR_MESSAGE = 'Identifiants incorrects ou compte inactif';
+const LOGIN_ERROR_MESSAGE = 'Identifiants incorrects';
 
 function handle_login(PDO $pdo): void
 {
@@ -44,7 +44,7 @@ SELECT
     s.code AS service_code, s.nom_service
 FROM compte c
 LEFT JOIN service s ON s.id_service = c.id_service
-WHERE (LOWER(c.email) = LOWER(:id_email) OR LOWER(c.login) = LOWER(:id_login)) AND c.actif = 1
+WHERE (LOWER(c.email) = LOWER(:id_email) OR LOWER(c.login) = LOWER(:id_login))
 LIMIT 1
 SQL;
 
@@ -58,6 +58,14 @@ SQL;
 
     if (!$account || !$passwordOk) {
         send_error(LOGIN_ERROR_MESSAGE, 401);
+    }
+
+    if ((int)$account['actif'] !== 1) {
+        send_json([
+            'code' => 'ACCOUNT_INACTIVE',
+            'error' => 'Votre compte est désactivé. Contactez l’administrateur pour le réactiver.',
+        ], 403);
+        return;
     }
 
     // Incohérence de données : un AGENT doit être rattaché à un service

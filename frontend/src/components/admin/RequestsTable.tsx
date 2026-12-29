@@ -551,6 +551,8 @@ export function RequestsTable({
   );
 
   if (historyMode) {
+    const showProcessor = currentAdmin?.role === "ADMIN";
+    const showHistoryPdf = showProcessor || currentAdmin?.role === "AGENT";
     return (
       <div className="overflow-hidden rounded-xl border border-border bg-transparent">
         <div className="overflow-x-auto">
@@ -561,12 +563,14 @@ export function RequestsTable({
                 <th className="w-[150px] px-3 py-3 text-sm font-semibold text-primary">Étudiant</th>
                 <th className="w-[180px] px-3 py-3 text-sm font-semibold text-primary">Document</th>
                 <th className="w-[110px] px-3 py-3 text-sm font-semibold text-primary">État</th>
+                {showProcessor && <th className="px-3 py-3 text-sm font-semibold text-primary">Traité par</th>}
+                {showHistoryPdf && <th className="px-3 py-3 text-right text-sm font-semibold text-primary">PDF</th>}
               </tr>
             </thead>
             <tbody>
               {displayRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan={4 + Number(showProcessor) + Number(showHistoryPdf)} className="px-4 py-10 text-center text-sm text-muted-foreground">
                     Aucune demande trouvée
                   </td>
                 </tr>
@@ -590,12 +594,33 @@ export function RequestsTable({
                         {statusLabels[request.status]}
                       </Badge>
                     </td>
+                    {showProcessor && (
+                      <td className="px-3 py-3 align-top text-sm">
+                        <div className="font-medium">{request.processedBy?.name || "Non renseigné"}</div>
+                        <div className="text-xs text-muted-foreground">{request.serviceName}</div>
+                      </td>
+                    )}
+                    {showHistoryPdf && (
+                      <td className="px-3 py-3 text-right align-top">
+                        {request.status === "accepted" ? (
+                          <Button type="button" variant="outline" size="sm" className="gap-1.5"
+                            aria-label={`Voir le PDF de la demande ${request.referenceNumber}`}
+                            onClick={() => handleDownload(request, true)}>
+                            <Eye className="h-4 w-4" />
+                            Voir le PDF
+                          </Button>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">Aucun PDF délivré</span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
+        {showHistoryPdf && actionDialogs}
         {enablePagination && pagination.totalPages > 1 && (
           <div className="border-t border-border px-3 pb-3 pt-1">
             <TablePagination

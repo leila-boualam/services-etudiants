@@ -127,50 +127,6 @@ export default function AdminDemandes() {
   return (
     <AdminLayout>
       <div className="-mt-6 space-y-6">
-        {/* Sélecteur de service pour l'administrateur (supervision) */}
-        {isAdmin && (
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-muted-foreground">Filtrer par service :</p>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminServiceFilter("ALL");
-                  setStageTypeFilter("all");
-                }}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-                  adminServiceFilter === "ALL"
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-muted-foreground hover:bg-muted/50"
-                )}
-              >
-                <LayoutDashboard className="h-4 w-4" />
-                Tous les services ({globalPendingCount})
-              </button>
-              {services.map((service) => (
-                <button
-                  key={service.id_service}
-                  type="button"
-                  onClick={() => {
-                    setAdminServiceFilter(service.code);
-                    setStageTypeFilter("all");
-                  }}
-                  className={cn(
-                    "flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-                    adminServiceFilter === service.code
-                      ? "border-blue-600 bg-blue-600 text-white"
-                      : "border-border bg-background text-muted-foreground hover:bg-muted/50"
-                  )}
-                >
-                  <Building2 className="h-4 w-4" />
-                  {service.nom_service} ({globalStats[service.code] ?? 0})
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Conteneur principal structuré */}
         <div className="overflow-hidden bg-transparent">
           {/* Barre d'outils supérieure */}
@@ -229,6 +185,52 @@ export default function AdminDemandes() {
               )}
             </div>
           </div>
+
+          {/* Sélecteur de service pour l'administrateur (supervision) */}
+          {isAdmin && (
+            <div className="border-t py-4">
+              <div className="min-w-0 space-y-2">
+              <p className="text-sm font-medium text-muted-foreground">Service</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminServiceFilter("ALL");
+                    setStageTypeFilter("all");
+                  }}
+                  className={cn(
+                    "flex items-center gap-2 h-10 rounded-lg border px-3 text-sm font-medium transition-colors",
+                    adminServiceFilter === "ALL"
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted/50"
+                  )}
+                >
+                  <LayoutDashboard className="h-4 w-4" />
+                  Tous les services ({globalPendingCount})
+                </button>
+                {services.map((service) => (
+                  <button
+                    key={service.id_service}
+                    type="button"
+                    onClick={() => {
+                      setAdminServiceFilter(service.code);
+                      setStageTypeFilter("all");
+                    }}
+                    className={cn(
+                      "flex items-center gap-2 h-10 rounded-lg border px-3 text-sm font-medium transition-colors",
+                      adminServiceFilter === service.code
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-border bg-background text-muted-foreground hover:bg-muted/50"
+                    )}
+                  >
+                    <Building2 className="h-4 w-4" />
+                    {service.nom_service} ({globalStats[service.code] ?? 0})
+                  </button>
+                ))}
+              </div>
+              </div>
+            </div>
+          )}
 
           {/* Barre de segmentation par type de document ou type de stage */}
           <div className="flex flex-wrap items-center gap-2 border-y border-slate-200/70 bg-muted/40 py-3 dark:border-border dark:bg-muted/30">

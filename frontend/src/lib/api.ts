@@ -13,7 +13,7 @@ import type {
 
 export class LoginError extends Error {
   constructor(
-    public readonly kind: "invalid" | "network" | "server",
+    public readonly kind: "invalid" | "inactive" | "network" | "server",
     message: string,
   ) {
     super(message);
@@ -167,6 +167,7 @@ const mapRequest = (r: any): DocumentRequest => {
     academicSupervisorId: r.academicSupervisorId ? String(r.academicSupervisorId) : undefined,
 
     serviceCode: r.serviceCode,
+    processedBy: r.processedBy,
     serviceName: r.serviceName,
 
     hasOverlap: r.hasOverlap === undefined || r.hasOverlap === null ? undefined : Boolean(r.hasOverlap),
@@ -287,13 +288,19 @@ export async function loginAdmin(identifier: string, password: string): Promise<
     throw new LoginError("network", "Serveur injoignable");
   }
 
+  if (res.status === 403) {
+    const body = await res.json().catch(() => null);
+    if (body?.code === "ACCOUNT_INACTIVE") {
+      throw new LoginError("inactive", body.error);
+    }
+  }
   // 400 / 401 : identifiants refusés (message unique, on ne dit pas ce qui est faux)
   if (res.status === 400 || res.status === 401) {
     throw new LoginError("invalid", "Identifiants incorrects");
   }
   // Tout le reste (404, 500...) : problème serveur, détail dans la console du navigateur
   if (!res.ok) {
-    console.error("Login : erreur serveur", res.status, await res.text().catch(() => ""));
+    console.error("Login : erreur serveur", res.status, res.bodyUsed ? "" : await res.text().catch(() => ""));
     throw new LoginError("server", `Erreur serveur (${res.status})`);
   }
 
@@ -344,6 +351,8 @@ export async function updateStaffAccount(
     login: string;
     serviceId: number;
     active: boolean;
+    password?: string;
+    confirmation?: string;
   },
 ): Promise<{ ok: boolean }> {
   return fetchJson<{ ok: boolean }>(`/api/admin/accounts/${encodeURIComponent(id)}`, {

@@ -74,6 +74,7 @@ export interface DocumentRequest {
 
   // Service tracking
   serviceCode?: string;
+  processedBy?: { id: string; name: string } | null;
   serviceName?: string;
 
   // Automatic validation flags

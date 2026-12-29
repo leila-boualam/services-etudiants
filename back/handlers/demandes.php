@@ -35,6 +35,8 @@ function handle_get_requests(PDO $pdo): void
 SELECT 
   d.id_demande,
   d.numero_reference,
+  decision.id_compte AS processor_id,
+  CONCAT_WS(' ', processor.prenom, processor.nom) AS processor_name,
   d.type_document,
   d.statut,
   d.motif,
@@ -116,6 +118,14 @@ LEFT JOIN attestation_scolarite asc_tab ON asc_tab.id_demande = d.id_demande
 LEFT JOIN convention_stage cs ON cs.id_demande = d.id_demande
 LEFT JOIN professeur p ON p.id_prof = cs.id_prof
 LEFT JOIN service s ON s.id_service = d.id_service
+LEFT JOIN historique_demande decision ON decision.id_historique = (
+    SELECT h.id_historique FROM historique_demande h
+    WHERE h.id_demande = d.id_demande
+      AND ((d.statut = 'Traitée' AND h.action = 'VALIDATION')
+        OR (d.statut = 'Refusée' AND h.action = 'REFUS'))
+    ORDER BY h.date_action DESC, h.id_historique DESC LIMIT 1
+)
+LEFT JOIN compte processor ON processor.id_compte = decision.id_compte
 LEFT JOIN parametre_stage ps ON ps.type_stage = cs.type_stage
 $whereSql
 ORDER BY d.date_demande DESC
@@ -129,7 +139,7 @@ SQL;
         send_error('Erreur lors de la récupération des demandes: ' . $e->getMessage(), 500);
     }
 
-    $payload = array_map(function ($row) {
+    $payload = array_map(function ($row) use ($account) {
         $docType = map_document_type($row['type_document']);
         $status = map_status($row['statut']);
 
@@ -143,6 +153,9 @@ SQL;
             'documentType' => $docType,
             'status' => $status,
             'serviceCode' => $row['service_code'],
+            'processedBy' => $account['role'] === 'ADMIN' && $row['processor_id'] !== null
+                ? ['id' => (string)$row['processor_id'], 'name' => $row['processor_name']]
+                : null,
             'serviceName' => $row['nom_service'],
             'rejectionReason' => $row['motif'],
             'createdAt' => $row['date_demande'],

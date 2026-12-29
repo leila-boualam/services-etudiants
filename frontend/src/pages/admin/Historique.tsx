@@ -25,7 +25,9 @@ const allDocumentTypes: Exclude<DocumentType, "reclamation">[] = [
 ];
 
 export default function AdminHistorique() {
-  const { requests, currentAdmin } = useApp();
+  const { requests, allRequests, currentAdmin } = useApp();
+  const isAdmin = currentAdmin?.role === "ADMIN";
+  const [agentFilter, setAgentFilter] = useState("all");
   const [documentTypeFilter, setDocumentTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
@@ -35,13 +37,22 @@ export default function AdminHistorique() {
   }, [currentAdmin]);
 
   // Filter out reclamation from requests and only show accepted and rejected requests in history, sorted by date (newest first)
-  const processedRequests = requests
+  const processedRequests = (isAdmin ? allRequests : requests)
     .filter(
       (r) =>
         r.documentType !== "reclamation" &&
         (r.status === "accepted" || r.status === "rejected"),
     )
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+  const agents = new Map<string, string>();
+  if (isAdmin) {
+    for (const request of processedRequests) {
+      if (!request.processedBy) continue;
+      const key = JSON.stringify([request.processedBy.id, request.serviceCode]);
+      agents.set(key, request.processedBy.name + " — " + (request.serviceName || "Service inconnu"));
+    }
+  }
 
   const filteredRequests = processedRequests.filter((request) => {
     const matchesType =
@@ -51,7 +62,10 @@ export default function AdminHistorique() {
     const matchesStatus =
       statusFilter === "all" || request.status === statusFilter;
 
-    return matchesType && matchesStatus;
+    const matchesAgent = !isAdmin || agentFilter === "all" ||
+      (agentFilter === "unknown" ? !request.processedBy :
+        agentFilter === JSON.stringify([request.processedBy?.id, request.serviceCode]));
+    return matchesType && matchesStatus && matchesAgent;
   });
 
   return (
@@ -59,6 +73,22 @@ export default function AdminHistorique() {
       <div className="space-y-5">
         {/* Filters */}
         <div className="flex flex-wrap gap-4">
+          {isAdmin && (
+            <Select value={agentFilter} onValueChange={setAgentFilter}>
+              <SelectTrigger aria-label="Filtrer par agent et service" className="w-full border-border bg-card sm:w-96 [&>span]:truncate">
+                <SelectValue placeholder="Tous les agents" />
+              </SelectTrigger>
+              <SelectContent className="bg-popover z-50">
+                <SelectItem value="all">Tous les agents</SelectItem>
+                {Array.from(agents).sort((a,b) => a[1].localeCompare(b[1], "fr")).map(([key, label]) => (
+                  <SelectItem key={key} value={key}>{label}</SelectItem>
+                ))}
+                {processedRequests.some(request => !request.processedBy) && (
+                  <SelectItem value="unknown">Agent non renseigné</SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+          )}
               <div className="w-full sm:w-[240px]">
                 <Select
                   value={documentTypeFilter}
