@@ -51,6 +51,30 @@ import {
 } from "lucide-react";
 import { debounce } from "@/lib/utils";
 
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function addCalendarMonths(dateString: string, months: number): string {
+  const [year, month, day] = dateString.split("-").map(Number);
+  const targetMonth = new Date(Date.UTC(year, month - 1 + months, 1));
+  const targetYear = targetMonth.getUTCFullYear();
+  const targetMonthIndex = targetMonth.getUTCMonth();
+  const lastDay = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+  const targetDay = Math.min(day, lastDay);
+
+  return `${targetYear}-${String(targetMonthIndex + 1).padStart(2, "0")}-${String(targetDay).padStart(2, "0")}`;
+}
+
+function getRequiredStageMonths(stageType?: StageType): number {
+  if (stageType === "PFE") return 6;
+  if (stageType === "PFA") return 2;
+  return 1;
+}
+
 const baseSchema = z.object({
   email: z.string().email("Format d'email invalide"),
   apogee: z
@@ -159,7 +183,46 @@ const extendedSchema = baseSchema
       message: "La date de fin doit être après la date de début",
       path: ["stageEndDate"],
     },
-  );
+  )
+  .superRefine((data, ctx) => {
+    if (data.documentType !== "convention_stage") return;
+
+    if (data.stageStartDate && data.stageStartDate < getLocalDateString()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "La date de début ne peut pas être dans le passé",
+        path: ["stageStartDate"],
+      });
+    }
+
+    if (!data.stageStartDate || !data.stageEndDate || data.stageEndDate <= data.stageStartDate) {
+      return;
+    }
+
+    const stageType = data.stageType as StageType | undefined;
+    const requiredEndDate = addCalendarMonths(
+      data.stageStartDate,
+      getRequiredStageMonths(stageType),
+    );
+    const exactDuration = stageType === "PFA" || stageType === "PFE";
+    const validDuration = exactDuration
+      ? data.stageEndDate === requiredEndDate
+      : data.stageEndDate >= requiredEndDate;
+
+    if (!validDuration) {
+      const message =
+        stageType === "PFE"
+          ? "Un PFE doit durer exactement 6 mois calendaires."
+          : stageType === "PFA"
+            ? "Un PFA doit durer exactement 2 mois calendaires."
+            : "La durée minimale d'un stage est d'un mois calendaire.";
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message,
+        path: ["stageEndDate"],
+      });
+    }
+  });
 
 type FormData = z.infer<typeof extendedSchema>;
 
@@ -236,8 +299,16 @@ export function UnifiedRequestForm({
   const apogee = watch("apogee");
   const cin = watch("cin");
   const documentType = watch("documentType") as DocumentType;
+  const stageType = watch("stageType") as StageType | undefined;
+  const stageStartDate = watch("stageStartDate");
   const relatedRequestNumber = watch("relatedRequestNumber");
   const nature = watch("nature");
+  const today = getLocalDateString();
+  const stageEndDateMin = stageStartDate
+    ? addCalendarMonths(stageStartDate, getRequiredStageMonths(stageType))
+    : undefined;
+  const stageEndDateMax =
+    stageType === "PFA" || stageType === "PFE" ? stageEndDateMin : undefined;
   const availableSemesters = getSemestersForLevel(verifiedStudent?.niveau);
   const claimableDemands = studentDemands.filter((demand) => demand.claim.allowed);
   const selectedDemand = claimableDemands.find(
@@ -998,7 +1069,11 @@ export function UnifiedRequestForm({
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div className="space-y-2">
                       <Label>Date de début *</Label>
-                      <Input type="date" {...register("stageStartDate")} />
+                      <Input
+                        type="date"
+                        min={today}
+                        {...register("stageStartDate")}
+                      />
                       {errors.stageStartDate && (
                         <p className="text-xs text-destructive">
                           {errors.stageStartDate.message}
@@ -1007,7 +1082,12 @@ export function UnifiedRequestForm({
                     </div>
                     <div className="space-y-2">
                       <Label>Date de fin *</Label>
-                      <Input type="date" {...register("stageEndDate")} />
+                      <Input
+                        type="date"
+                        min={stageEndDateMin}
+                        max={stageEndDateMax}
+                        {...register("stageEndDate")}
+                      />
                       {errors.stageEndDate && (
                         <p className="text-xs text-destructive">
                           {errors.stageEndDate.message}
@@ -1024,6 +1104,10 @@ export function UnifiedRequestForm({
                       />
                     </div>
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Début au plus tôt aujourd'hui. Durée minimale : 1 mois ;
+                    PFA : exactement 2 mois ; PFE : exactement 6 mois.
+                  </p>
 
                   <div className="space-y-2">
                     <Label>

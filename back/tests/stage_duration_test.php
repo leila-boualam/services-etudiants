@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../handlers/demandes.php';
+
+function expect(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+$jan31 = new DateTimeImmutable('2025-01-31');
+expect(
+    stage_date_after_calendar_months($jan31, 1)->format('Y-m-d') === '2025-02-28',
+    'A calendar month from January 31 should clamp to February 28.'
+);
+expect(
+    stage_dates_match_duration('Technique', $jan31, new DateTimeImmutable('2025-02-28')),
+    'A one-calendar-month stage should be accepted even when it is fewer than 30 days.'
+);
+expect(
+    !stage_dates_match_duration('Technique', $jan31, new DateTimeImmutable('2025-02-27')),
+    'A stage shorter than one calendar month should be rejected.'
+);
+expect(
+    stage_dates_match_duration('PFA', $jan31, new DateTimeImmutable('2025-03-31')),
+    'A PFA with exactly two calendar months should be accepted.'
+);
+expect(
+    !stage_dates_match_duration('PFA', $jan31, new DateTimeImmutable('2025-03-30')),
+    'A PFA with a duration other than exactly two calendar months should be rejected.'
+);
+expect(
+    stage_dates_match_duration('PFE', $jan31, new DateTimeImmutable('2025-07-31')),
+    'A PFE with exactly six calendar months should be accepted.'
+);
+expect(
+    !stage_dates_match_duration('PFE', $jan31, new DateTimeImmutable('2025-08-01')),
+    'A PFE with a duration other than exactly six calendar months should be rejected.'
+);
+expect(
+    !stage_start_date_is_allowed(new DateTimeImmutable('2025-01-30'), new DateTimeImmutable('2025-01-31')),
+    'A past start date should be rejected.'
+);
+expect(
+    stage_start_date_is_allowed(new DateTimeImmutable('2025-01-31'), new DateTimeImmutable('2025-01-31')),
+    'A start date of today should be accepted.'
+);
+
+echo "Stage duration tests passed.\n";
