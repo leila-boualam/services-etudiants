@@ -125,6 +125,10 @@ switch (true) {
         handle_get_requests($pdo);
         break;
 
+    case $path === '/api/requests/track' && $method === 'GET':
+        handle_track_request($pdo);
+        break;
+
     case $path === '/api/requests' && $method === 'POST':
         handle_create_request($pdo);
         break;
@@ -250,6 +254,9 @@ function handle_create_request(PDO $pdo): void
 
     $stageStartDate = null;
     $stageEndDate = null;
+    $stageType = in_array($input['stageType'] ?? '', ['Initiation', 'Technique', 'PFA', 'PFE'], true)
+        ? $input['stageType']
+        : 'Technique';
     if ($docType === 'convention_stage') {
         $stageStartDate = $input['stageStartDate'] ?? null;
         $stageEndDate = $input['stageEndDate'] ?? null;
@@ -276,6 +283,17 @@ function handle_create_request(PDO $pdo): void
         }
         if ($endDate <= $startDate) {
             send_error('La date de fin doit être après la date de début.', 400);
+        }
+        if (!stage_start_date_is_allowed($startDate)) {
+            send_error('La date de début du stage ne peut pas être dans le passé.', 400);
+        }
+        if (!stage_dates_match_duration($stageType, $startDate, $endDate)) {
+            $durationMessage = match ($stageType) {
+                'PFE' => 'Un PFE doit durer au moins 6 mois calendaires.',
+                'PFA' => 'Un PFA doit durer au moins 2 mois calendaires.',
+                default => 'La durée minimale d’un stage est d’un mois calendaire.',
+            };
+            send_error($durationMessage, 400);
         }
     }
 
@@ -399,7 +417,6 @@ function handle_create_request(PDO $pdo): void
                 $idProf = (int)$pdo->query('SELECT id_prof FROM professeur WHERE est_encadrant = 1 LIMIT 1')->fetchColumn() ?: 1;
             }
 
-            $stageType = in_array($input['stageType'] ?? '', ['Initiation', 'Technique', 'PFA', 'PFE']) ? $input['stageType'] : 'Technique';
             $debut = $stageStartDate;
             $fin = $stageEndDate;
 

@@ -205,6 +205,36 @@ SQL;
     send_json($payload);
 }
 
+function handle_track_request(PDO $pdo): void
+{
+    $referenceNumber = trim((string)($_GET['referenceNumber'] ?? ''));
+    if ($referenceNumber === '' || strlen($referenceNumber) > 100) {
+        send_error('Numéro de référence invalide', 400);
+    }
+
+    $stmt = $pdo->prepare(
+        'SELECT numero_reference, type_document, statut
+         FROM demande
+         WHERE numero_reference = :reference
+         LIMIT 1'
+    );
+    $stmt->execute([':reference' => $referenceNumber]);
+    $request = $stmt->fetch();
+
+    if (!$request) {
+        send_json(['found' => false]);
+    }
+
+    send_json([
+        'found' => true,
+        'request' => [
+            'referenceNumber' => (string)$request['numero_reference'],
+            'documentType' => map_document_type((string)$request['type_document']),
+            'status' => map_status((string)$request['statut']),
+        ],
+    ]);
+}
+
 
 function handle_update_request_status(PDO $pdo, string $id): void
 {
@@ -323,9 +353,53 @@ function handle_update_request_status(PDO $pdo, string $id): void
 }
 
 
+function stage_required_duration_months(string $stageType): int
+{
+    return match ($stageType) {
+        'PFE' => 6,
+        'PFA' => 2,
+        default => 1,
+    };
+}
+
+function stage_date_after_calendar_months(DateTimeImmutable $start, int $months): DateTimeImmutable
+{
+    $targetMonth = $start
+        ->modify('first day of this month')
+        ->modify('+' . $months . ' months');
+    $day = min((int)$start->format('j'), (int)$targetMonth->format('t'));
+
+    return $targetMonth->setDate(
+        (int)$targetMonth->format('Y'),
+        (int)$targetMonth->format('n'),
+        $day
+    );
+}
+
+function stage_start_date_is_allowed(DateTimeImmutable $start, ?DateTimeImmutable $today = null): bool
+{
+    return $start >= ($today ?? new DateTimeImmutable('today'));
+}
+
+function stage_dates_match_duration(
+    string $stageType,
+    DateTimeImmutable $start,
+    DateTimeImmutable $end
+): bool {
+    if ($end <= $start) {
+        return false;
+    }
+
+    $requiredEnd = stage_date_after_calendar_months(
+        $start,
+        stage_required_duration_months($stageType)
+    );
+
+    return $end >= $requiredEnd;
+}
+
 /**
- * Durée = écart en jours entre début et fin (équivalent DATEDIFF).
- * Valide si elle respecte min/max et la période autorisée de parametre_stage.
+ * Vérifie la durée calendaire et la période autorisée.
  * null si la demande n'est pas une convention de stage.
  */
 function demande_stage_duration_valid(array $row): ?bool
@@ -336,7 +410,6 @@ function demande_stage_duration_valid(array $row): ?bool
     if (
         empty($row['date_debut_stage'])
         || empty($row['date_fin_stage'])
-        || $row['duree_min_jours'] === null
         || $row['duree_max_jours'] === null
     ) {
         return false;
@@ -349,12 +422,12 @@ function demande_stage_duration_valid(array $row): ?bool
         return false;
     }
 
-    if ($end <= $start) {
-        return false;
-    }
-
     $days = (int)$start->diff($end)->days;
-    $valid = $days >= (int)$row['duree_min_jours'] && $days <= (int)$row['duree_max_jours'];
+    $stageType = (string)($row['type_stage'] ?? '');
+    $valid = stage_dates_match_duration($stageType, $start, $end);
+    if ($valid && $stageType !== 'PFA' && $stageType !== 'PFE') {
+        $valid = $days <= (int)$row['duree_max_jours'];
+    }
 
     if ($valid && !empty($row['periode_debut_min'])) {
         $periodStart = new DateTimeImmutable((string)$row['periode_debut_min']);

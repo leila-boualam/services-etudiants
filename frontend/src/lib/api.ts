@@ -232,6 +232,16 @@ export async function getRequests(service?: string): Promise<DocumentRequest[]> 
   }
 }
 
+export async function trackRequest(
+  referenceNumber: string,
+): Promise<Pick<DocumentRequest, "referenceNumber" | "documentType" | "status"> | null> {
+  const result = await fetchJson<{
+    found: boolean;
+    request?: Pick<DocumentRequest, "referenceNumber" | "documentType" | "status">;
+  }>(`/api/requests/track?referenceNumber=${encodeURIComponent(referenceNumber)}`);
+  return result.found ? result.request ?? null : null;
+}
+
 export async function updateRequestStatus(
   id: string, 
   status: "accepted" | "rejected", 

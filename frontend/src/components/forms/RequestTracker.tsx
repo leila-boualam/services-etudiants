@@ -3,45 +3,39 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, Clock, CheckCircle, XCircle } from "lucide-react";
-import { useApp } from "@/contexts/AppContext";
+import { Search, Clock, CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { trackRequest } from "@/lib/api";
 
 const RequestTracker = () => {
-  const { requests, complaints } = useApp();
   const [referenceNumber, setReferenceNumber] = useState("");
   const [searchResult, setSearchResult] = useState<{
     found: boolean;
     status?: string;
     type?: string;
   } | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
-  const handleSearch = () => {
-    if (!referenceNumber.trim()) return;
+  const handleSearch = async () => {
+    const reference = referenceNumber.trim();
+    if (!reference || isSearching) return;
 
-    // Search in requests (includes reclamations)
-    const request = requests.find(r => r.referenceNumber === referenceNumber.trim());
-    if (request) {
-      const isReclamation = request.documentType === "reclamation";
+    setIsSearching(true);
+    setSearchError(null);
+    try {
+      const request = await trackRequest(reference);
       setSearchResult({
-        found: true,
-        status: request.status,
-        type: isReclamation ? "réclamation" : "demande"
+        found: request !== null,
+        status: request?.status,
+        type: request?.documentType === "reclamation" ? "réclamation" : "demande",
       });
-      return;
+    } catch (error) {
+      console.error("Erreur lors du suivi de la demande:", error);
+      setSearchResult(null);
+      setSearchError("Impossible de vérifier cette référence pour le moment. Réessayez.");
+    } finally {
+      setIsSearching(false);
     }
-
-    // Search in old complaints format (for backwards compatibility)
-    const complaint = complaints.find(c => c.id === referenceNumber.trim());
-    if (complaint) {
-      setSearchResult({
-        found: true,
-        status: complaint.status,
-        type: "réclamation"
-      });
-      return;
-    }
-
-    setSearchResult({ found: false });
   };
 
   const getStatusDisplay = (status: string) => {
@@ -104,19 +98,31 @@ const RequestTracker = () => {
               onChange={(e) => {
                 setReferenceNumber(e.target.value);
                 setSearchResult(null);
+                setSearchError(null);
               }}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
               className="h-12 flex-1 border-blue-200 focus-visible:ring-blue-600 dark:border-blue-900"
             />
             <Button
               onClick={handleSearch}
+              disabled={isSearching || !referenceNumber.trim()}
               className="h-12 bg-blue-600 px-7 text-white hover:bg-blue-700"
             >
-              <Search className="mr-2 h-4 w-4" />
-              Rechercher
+              {isSearching ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Search className="mr-2 h-4 w-4" />
+              )}
+              {isSearching ? "Recherche…" : "Rechercher"}
             </Button>
           </div>
         </div>
+
+        {searchError && (
+          <p role="alert" className="text-center text-destructive">
+            {searchError}
+          </p>
+        )}
 
         {searchResult && (
           <div
