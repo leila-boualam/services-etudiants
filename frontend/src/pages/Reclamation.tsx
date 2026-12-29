@@ -5,7 +5,7 @@ const FONT = "font-sans";
 
 const steps = [
   { n: "1", title: "Soumettez", text: "Identifiez-vous et décrivez votre problème. Vous recevez la référence REC-… par e-mail (N4)." },
-  { n: "2", title: "Traitement", text: "Le service concerné instruit votre réclamation. Sans réponse sous 5 jours, elle est escaladée à l'administrateur." },
+  { n: "2", title: "Traitement", text: "Le service concerné instruit votre réclamation." },
   { n: "3", title: "Réponse", text: "Vous recevez le résultat (fondée, non fondée, sans objet) et l'explication par e-mail (N5)." },
 ];
 

@@ -194,8 +194,6 @@ const mapComplaint = (c: any): Complaint => {
     description: c.description ? String(c.description) : '',
     status: c.status || 'pending',
     dbStatus: c.dbStatus || undefined,
-    escalated: c.escalated === true,
-    ageDays: typeof c.ageDays === "number" ? c.ageDays : undefined,
     result: c.result ? c.result : undefined,
     createdAt: toDate(c.createdAt) || new Date(),
     response: c.response ? String(c.response) : undefined,
@@ -535,7 +533,7 @@ export interface StudentDemand {
   complaint: {
     referenceNumber: string;
     nature: string;
-    state: "Ouverte" | "Escaladée" | "Clôturée";
+    state: "Ouverte" | "Clôturée";
     result: string | null;
     response: string | null;
     createdAt: string;

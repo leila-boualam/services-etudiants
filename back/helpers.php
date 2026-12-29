@@ -35,6 +35,32 @@ function map_document_type(?string $type): string
     return $map[$value] ?? $value;
 }
 
+function student_stage_type(?string $program, mixed $level): ?string
+{
+    $normalizedProgram = strtolower(preg_replace('/\s+/', '', trim((string)$program)));
+
+    if (preg_match('/2ap[12]/', $normalizedProgram)) {
+        return 'Initiation';
+    }
+    if (preg_match('/cycle1|informatique1/', $normalizedProgram)) {
+        return 'Technique';
+    }
+    if (preg_match('/cycle2|informatique2/', $normalizedProgram)) {
+        return 'PFA';
+    }
+    if (preg_match('/cycle3|informatique3/', $normalizedProgram)) {
+        return 'PFE';
+    }
+
+    return match ((int)$level) {
+        1, 2 => 'Initiation',
+        3 => 'Technique',
+        4 => 'PFA',
+        5 => 'PFE',
+        default => null,
+    };
+}
+
 function map_status(?string $status): string
 {
     return match ($status) {

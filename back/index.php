@@ -233,7 +233,7 @@ function handle_create_request(PDO $pdo): void
 
     // Vérifier l'étudiant
     $stmt = $pdo->prepare('
-        SELECT e.id_etudiant, e.email, e.prenom, e.nom, e.numero_apogee, ie.niveau
+        SELECT e.id_etudiant, e.email, e.prenom, e.nom, e.numero_apogee, ie.niveau, f.nom_filiere
         FROM etudiant e
         LEFT JOIN inscription_etudiant ie
             ON ie.id_etudiant = e.id_etudiant
@@ -242,6 +242,7 @@ function handle_create_request(PDO $pdo): void
                 FROM inscription_etudiant
                 WHERE id_etudiant = e.id_etudiant
             )
+        LEFT JOIN filiere f ON f.id_filiere = ie.id_filiere
         WHERE e.id_etudiant = :id
     ');
     $stmt->execute([':id' => $input['studentId']]);
@@ -258,10 +259,16 @@ function handle_create_request(PDO $pdo): void
 
     $stageStartDate = null;
     $stageEndDate = null;
-    $stageType = in_array($input['stageType'] ?? '', ['Initiation', 'Technique', 'PFA', 'PFE'], true)
-        ? $input['stageType']
-        : 'Technique';
+    $stageType = null;
     if ($docType === 'convention_stage') {
+        $stageType = student_stage_type($student['nom_filiere'] ?? null, $student['niveau'] ?? null);
+        if ($stageType === null) {
+            send_error('Impossible de déterminer le type de stage pour le niveau de cet étudiant.', 400);
+        }
+        if (($input['stageType'] ?? null) !== $stageType) {
+            send_error('Le type de stage ne correspond pas au niveau de l’étudiant.', 400);
+        }
+
         $stageStartDate = $input['stageStartDate'] ?? null;
         $stageEndDate = $input['stageEndDate'] ?? null;
         $datePattern = '/^\d{4}-\d{2}-\d{2}$/D';

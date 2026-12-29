@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../handlers/demandes.php';
+require_once __DIR__ . '/../helpers.php';
 
 function expect(bool $condition, string $message): void
 {
@@ -56,5 +57,11 @@ expect(
     stage_start_date_is_allowed(new DateTimeImmutable('2025-01-31'), new DateTimeImmutable('2025-01-31')),
     'A start date of today should be accepted.'
 );
+expect(student_stage_type('2AP1', 1) === 'Initiation', '2AP1 should map to an initiation stage.');
+expect(student_stage_type('2AP2', 2) === 'Initiation', '2AP2 should map to an initiation stage.');
+expect(student_stage_type('Génie Informatique 1', 3) === 'Technique', 'Cycle 1 should map to a technical stage.');
+expect(student_stage_type('Génie Informatique 2', 4) === 'PFA', 'Cycle 2 should map to a PFA.');
+expect(student_stage_type('Génie Informatique 3', 5) === 'PFE', 'Cycle 3 should map to a PFE.');
+expect(student_stage_type('Unknown', 6) === null, 'Unknown levels should not receive a default stage type.');
 
 echo "Stage duration tests passed.\n";
