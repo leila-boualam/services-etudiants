@@ -9,7 +9,10 @@ interface AdminLayoutProps {
 const SIDEBAR_STORAGE_KEY = "admin-sidebar-collapsed";
 
 export function AdminLayout({ children }: AdminLayoutProps) {
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+  const [mouseCollapsed, setMouseCollapsed] = useState<boolean | null>(() =>
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches ? true : null,
+  );
+  const [manualCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
     } catch {
@@ -17,7 +20,13 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     }
   });
 
+  const isCollapsed = mouseCollapsed ?? manualCollapsed;
+
   const handleToggleCollapse = () => {
+    if (mouseCollapsed !== null) {
+      setMouseCollapsed(!mouseCollapsed);
+      return;
+    }
     setIsCollapsed((prev) => {
       const next = !prev;
       try {
@@ -30,6 +39,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   };
 
   const handleNavigate = () => {
+    if (mouseCollapsed !== null) return;
     setIsCollapsed((prev) => {
       if (prev) return prev;
       try {
@@ -45,6 +55,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     <div className="admin-theme min-h-screen bg-background text-foreground">
       <AdminSidebar
         isCollapsed={isCollapsed}
+        onMouseCollapse={setMouseCollapsed}
         onToggleCollapse={handleToggleCollapse}
         onNavigate={handleNavigate}
       />

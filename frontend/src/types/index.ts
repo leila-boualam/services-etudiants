@@ -73,7 +73,7 @@ export interface DocumentRequest {
   academicSupervisorId?: number | string;
 
   // Service tracking
-  serviceCode?: "SCOLARITE" | "CONVENTION_STAGE";
+  serviceCode?: string;
   serviceName?: string;
 
   // Automatic validation flags
@@ -122,7 +122,7 @@ export interface Complaint {
   relatedRequestNumber?: string;
   responderName?: string;
   documentType?: DocumentType;
-  serviceCode?: "SCOLARITE" | "CONVENTION_STAGE";
+  serviceCode?: string;
   serviceName?: string;
 }
 
@@ -134,8 +134,20 @@ export interface AdminUser {
   lastName?: string;
   role: "AGENT" | "ADMIN";
   serviceId?: number | null;
-  serviceCode?: "SCOLARITE" | "CONVENTION_STAGE" | null;
+  serviceCode?: string | null;
   serviceName?: string | null;
+  documentTypes?: Exclude<DocumentType, "reclamation">[];
+}
+
+export interface AdminService {
+  id_service: number;
+  code: string;
+  nom_service: string;
+  documentTypes: Exclude<DocumentType, "reclamation">[];
+}
+
+export interface StaffAccount extends AdminUser {
+  active: boolean;
 }
 
 export interface StageParameter {

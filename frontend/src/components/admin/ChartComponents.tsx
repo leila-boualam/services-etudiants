@@ -22,22 +22,22 @@ import { documentTypeLabels, DocumentType } from "@/types";
 
 // Color palettes - Using same colors as stats cards
 const REQUEST_STATUS_COLORS = {
-  pending: "#f59e0b", // warning/orange
-  accepted: "#10b981", // success/green
-  rejected: "#ef4444", // destructive/red
+  pending: "var(--chart-amber)", // warning/orange
+  accepted: "var(--chart-green)", // success/green
+  rejected: "var(--chart-red)", // destructive/red
 };
 
 const COMPLAINT_STATUS_COLORS = {
-  pending: "#f59e0b", // warning/orange
-  resolved: "#10b981", // success/green
+  pending: "var(--chart-amber)", // warning/orange
+  resolved: "var(--chart-green)", // success/green
 };
 
 const DOCUMENT_TYPE_COLORS = [
-  "#2563eb", // bleu
-  "#f59e0b", // ambre
-  "#db2777", // rose
-  "#38bdf8", // bleu clair
-  "#10b981", // vert
+  "var(--chart-blue)", // bleu
+  "var(--chart-amber)", // ambre
+  "var(--chart-pink)", // rose
+  "var(--chart-cyan)", // bleu clair
+  "var(--chart-green)", // vert
 ];
 
 interface DocumentTypeData {

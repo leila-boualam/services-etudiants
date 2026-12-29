@@ -43,34 +43,24 @@ const typeIcons: Record<Exclude<DocumentType, "reclamation">, React.ElementType>
 };
 
 export default function AdminDemandes() {
-  const { requests, allRequests, currentAdmin, adminServiceFilter, setAdminServiceFilter } = useApp();
+  const { requests, allRequests, currentAdmin, services, adminServiceFilter, setAdminServiceFilter } = useApp();
   const [searchTerm, setSearchTerm] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | Exclude<DocumentType, "reclamation">>("all");
   const [stageTypeFilter, setStageTypeFilter] = useState<"all" | StageType>("all");
 
   const isAdmin = currentAdmin?.role === "ADMIN";
-  const isStageService = currentAdmin?.serviceCode === "CONVENTION_STAGE";
-
   // Périmètre des types de documents selon l'acteur
   const availableDocumentTypes = useMemo(() => {
     if (currentAdmin?.role === "AGENT") {
-      if (currentAdmin.serviceCode === "CONVENTION_STAGE") {
-        return ["convention_stage"] as Exclude<DocumentType, "reclamation">[];
-      }
-      if (currentAdmin.serviceCode === "SCOLARITE") {
-        return ["attestation_scolarite", "attestation_reussite", "releve_notes"] as Exclude<DocumentType, "reclamation">[];
-      }
+      return currentAdmin.documentTypes ?? [];
     }
     if (isAdmin) {
-      if (adminServiceFilter === "CONVENTION_STAGE") {
-        return ["convention_stage"] as Exclude<DocumentType, "reclamation">[];
-      }
-      if (adminServiceFilter === "SCOLARITE") {
-        return ["attestation_scolarite", "attestation_reussite", "releve_notes"] as Exclude<DocumentType, "reclamation">[];
+      if (adminServiceFilter !== "ALL") {
+        return services.find((service) => service.code === adminServiceFilter)?.documentTypes ?? [];
       }
     }
     return allDocumentTypes;
-  }, [currentAdmin, isAdmin, adminServiceFilter]);
+  }, [currentAdmin, isAdmin, adminServiceFilter, services]);
 
   const effectiveActiveTab =
     activeTab !== "all" && !availableDocumentTypes.includes(activeTab) ? "all" : activeTab;
@@ -89,13 +79,18 @@ export default function AdminDemandes() {
     const base = (allRequests ?? requests).filter(
       (r) => r.documentType !== "reclamation" && r.status === "pending",
     );
-    return {
-      scolarite: base.filter((r) => r.serviceCode === "SCOLARITE" || r.documentType !== "convention_stage").length,
-      stage: base.filter((r) => r.serviceCode === "CONVENTION_STAGE" || r.documentType === "convention_stage").length,
-    };
-  }, [allRequests, requests]);
+    return Object.fromEntries(
+      services.map((service) => [
+        service.code,
+        base.filter((request) => request.serviceCode === service.code).length,
+      ]),
+    ) as Record<string, number>;
+  }, [allRequests, requests, services]);
+  const globalPendingCount = Object.values(globalStats).reduce((sum, count) => sum + count, 0);
 
-  const showStageTypeFilters = isStageService || effectiveActiveTab === "convention_stage" || (isAdmin && adminServiceFilter === "CONVENTION_STAGE");
+  const showStageTypeFilters =
+    (availableDocumentTypes.length === 1 && availableDocumentTypes[0] === "convention_stage") ||
+    effectiveActiveTab === "convention_stage";
 
   const filteredRequests = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -151,40 +146,27 @@ export default function AdminDemandes() {
                 )}
               >
                 <LayoutDashboard className="h-4 w-4" />
-                Tous les services ({globalStats.scolarite + globalStats.stage})
+                Tous les services ({globalPendingCount})
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminServiceFilter("SCOLARITE");
-                  setStageTypeFilter("all");
-                }}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-                  adminServiceFilter === "SCOLARITE"
-                    ? "border-blue-600 bg-blue-600 text-white"
-                    : "border-border bg-background text-muted-foreground hover:bg-muted/50"
-                )}
-              >
-                <GraduationCap className="h-4 w-4" />
-                Scolarité ({globalStats.scolarite})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminServiceFilter("CONVENTION_STAGE");
-                  setStageTypeFilter("all");
-                }}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-                  adminServiceFilter === "CONVENTION_STAGE"
-                    ? "border-purple-600 bg-purple-600 text-white"
-                    : "border-border bg-background text-muted-foreground hover:bg-muted/50"
-                )}
-              >
-                <Building2 className="h-4 w-4" />
-                Stages ({globalStats.stage})
-              </button>
+              {services.map((service) => (
+                <button
+                  key={service.id_service}
+                  type="button"
+                  onClick={() => {
+                    setAdminServiceFilter(service.code);
+                    setStageTypeFilter("all");
+                  }}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
+                    adminServiceFilter === service.code
+                      ? "border-blue-600 bg-blue-600 text-white"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted/50"
+                  )}
+                >
+                  <Building2 className="h-4 w-4" />
+                  {service.nom_service} ({globalStats[service.code] ?? 0})
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -214,7 +196,7 @@ export default function AdminDemandes() {
                 <p className="text-xs text-muted-foreground">
                   {isAdmin
                     ? "Consultation en lecture seule, conformément à RG16."
-                    : isStageService
+                    : showStageTypeFilters
                     ? "Sélectionnez une convention pour contrôler les critères et statuer."
                     : "Sélectionnez une demande pour vérifier les critères et générer le document."}
                 </p>
@@ -224,12 +206,12 @@ export default function AdminDemandes() {
             {/* Recherche et filtres */}
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative flex-1 sm:w-64 sm:flex-initial">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   placeholder="Nom, Apogée, référence..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="h-9 rounded-full border-slate-200 bg-slate-50/70 pl-9 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus-visible:ring-blue-500/30 dark:border-border dark:bg-background dark:text-foreground"
+                  className="h-9 rounded-full border-slate-200 bg-slate-50/70 pl-9 pr-4 text-sm text-slate-700 placeholder:text-muted-foreground focus-visible:ring-blue-500/30 dark:border-border dark:bg-background dark:text-foreground"
                 />
               </div>
 
@@ -333,7 +315,7 @@ export default function AdminDemandes() {
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[11px] tabular-nums",
                       stageTypeFilter === "all"
-                        ? "bg-white/20 text-white"
+                        ? "bg-white/20 text-white dark:bg-primary-foreground/10 dark:text-primary-foreground"
                         : "bg-slate-100 text-slate-700 dark:bg-muted dark:text-muted-foreground"
                     )}
                   >
@@ -360,7 +342,7 @@ export default function AdminDemandes() {
                         className={cn(
                           "rounded-full px-2 py-0.5 text-[11px] tabular-nums",
                           active
-                            ? "bg-white/20 text-white"
+                            ? "bg-white/20 text-white dark:bg-primary-foreground/10 dark:text-primary-foreground"
                             : "bg-slate-100 text-slate-700 dark:bg-muted dark:text-muted-foreground"
                         )}
                       >

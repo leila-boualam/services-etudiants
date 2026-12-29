@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 function handle_download_document(PDO $pdo, string $id): void
 {
+    $account = staff_require_account($pdo);
     $sql = <<<SQL
 SELECT 
   d.*,
@@ -73,6 +74,7 @@ SQL;
         http_response_code(404);
         die('Document introuvable');
     }
+    staff_require_request_access($pdo, $id, 404, $account);
 
     $docType = map_document_type($request['type_document']);
     $pdfContent = pdf_cached_content($request, $pdo, $docType);

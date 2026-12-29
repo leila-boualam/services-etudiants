@@ -13,6 +13,7 @@ import Index from "./pages/Index";
 import Reclamation from "./pages/Reclamation";
 import RequestTracking from "./pages/RequestTracking";
 import AdminLogin from "./pages/admin/Login";
+import Comptes from "./pages/admin/Comptes";
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminDemandes from "./pages/admin/Demandes";
 import AdminDemandeDetails from "./pages/admin/DemandeDetails";
@@ -39,6 +40,9 @@ const App = () => (
 
               {/* Admin Routes */}
               <Route path="/admin/login" element={<AdminLogin />} />
+              <Route path="/admin/comptes" element={
+                <ProtectedRoute roles={["ADMIN"]}><Comptes /></ProtectedRoute>
+              } />
               <Route
                 path="/admin/dashboard"
                 element={

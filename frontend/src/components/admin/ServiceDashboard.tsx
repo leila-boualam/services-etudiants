@@ -2,28 +2,23 @@ import { useNavigate } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";
 import { KpiWaveCard } from "@/components/admin/KpiWaveCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { RequestStatus } from "@/types";
+import { RequestStatus, documentTypeLabels } from "@/types";
 import { GraduationCap, Check, X, Bell } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
-const REPARTITION_COLORS = ["#2563eb", "#f59e0b", "#db2777", "#38bdf8"];
+const REPARTITION_COLORS = ["var(--chart-blue)", "var(--chart-amber)", "var(--chart-pink)", "var(--chart-cyan)"];
 
 // Pastilles de statut (couleurs de la maquette)
 const STATUS_BADGE: Record<
   RequestStatus,
   { label: string; className: string }
 > = {
-  pending: { label: "En attente", className: "bg-[#fff0d1] text-[#9a6400]" },
-  accepted: { label: "Traitée", className: "bg-[#dff5ec] text-[#12805c]" },
-  rejected: { label: "Refusée", className: "bg-[#fde6ea] text-[#c0334d]" },
+  pending: { label: "En attente", className: "bg-warning/10 text-warning" },
+  accepted: { label: "Traitée", className: "bg-success/10 text-success" },
+  rejected: { label: "Refusée", className: "bg-destructive/10 text-destructive" },
 };
 
 // Lignes de la répartition pour la Scolarité
-const SCOLARITE_ROWS = [
-  { key: "attestation_scolarite", label: "Attestations de scolarité" },
-  { key: "attestation_reussite", label: "Attestations de réussite" },
-  { key: "releve_notes", label: "Relevés de notes" },
-];
 // Types de stage pour le service des Stages
 const STAGE_TYPES = ["Initiation", "Technique", "PFA", "PFE"];
 
@@ -32,7 +27,12 @@ export function ServiceDashboard() {
   const navigate = useNavigate();
 
   // Quel service ? (requests et complaints sont déjà filtrés par AppContext)
-  const isStage = currentAdmin?.serviceCode === "CONVENTION_STAGE";
+  const documentTypes = Array.from(new Set([
+    ...(currentAdmin?.documentTypes ?? []),
+    ...requests.map(request => request.documentType),
+  ]));
+  const isStageOnly =
+    documentTypes.length === 1 && documentTypes[0] === "convention_stage";
 
   // 1) Les 4 compteurs
   const pending = requests.filter((r) => r.status === "pending").length;
@@ -44,14 +44,14 @@ export function ServiceDashboard() {
 
   // 2) La répartition (diagramme circulaire)
   const repartition = (
-    isStage
+    isStageOnly
       ? STAGE_TYPES.map((t) => ({
           label: `Stage ${t}`,
           count: requests.filter((r) => r.stageType === t).length,
         }))
-      : SCOLARITE_ROWS.map((row) => ({
-          label: row.label,
-          count: requests.filter((r) => r.documentType === row.key).length,
+      : documentTypes.map((type) => ({
+          label: documentTypeLabels[type],
+          count: requests.filter((r) => r.documentType === type).length,
         }))
   ).map((item, index) => ({
     ...item,
@@ -132,7 +132,7 @@ export function ServiceDashboard() {
     <div className="min-h-full space-y-6 bg-transparent font-sans">
       <div>
         <h1 className="font-sans text-3xl font-bold text-foreground">
-          {isStage ? "Service des Stages" : "Service Scolarité"}
+          {currentAdmin?.serviceName ?? "Service"}
         </h1>
         <p className="mt-1 text-muted-foreground">
           Services pour les étudiants › Tableau de bord

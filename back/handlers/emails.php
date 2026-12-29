@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 function handle_send_email(PDO $pdo, string $id): void
 {
+    $account = staff_require_account($pdo, ['AGENT']);
     $input = json_decode(file_get_contents('php://input'), true);
     if (!is_array($input)) {
         $input = [];
@@ -29,13 +30,12 @@ function handle_send_email(PDO $pdo, string $id): void
     if (!$request) {
         send_error('Demande introuvable', 404);
     }
+    staff_require_request_access($pdo, $id, 403, $account);
 
-    $adminId = !empty($input['adminId']) ? (int)$input['adminId'] : null;
+    $adminId = (int)$account['id_compte'];
     $ref = $request['numero_reference'];
     $docLabel = document_type_label($request['type_document']);
-    $serviceLabel = ($request['type_document'] === 'convention_stage')
-        ? 'Service des Stages'
-        : 'Service Scolarité';
+    $serviceLabel = $account['nom_service'];
 
     $to = $request['email'];
     $subject = !empty($input['subject'])
@@ -54,14 +54,9 @@ function handle_send_email(PDO $pdo, string $id): void
     $msg = 'EmailService non configuré';
     if (file_exists(BACKEND_DIR . '/EmailService.php')) {
         require_once BACKEND_DIR . '/EmailService.php';
-        if ($request['statut'] === 'Traitée' && $attachment === null) {
-            $msg = "Le PDF n'a pas pu être généré. L'e-mail n'a pas été envoyé.";
-            error_log("Échec génération PDF pour la demande $id : relance e-mail annulée.");
-        } else {
-            $res = send_email_to_student($to, $subject, $message, true, $attachment, $serviceLabel);
-            $sent = (bool)($res['sent'] ?? false);
-            $msg = (string)($res['message'] ?? '');
-        }
+        $res = send_email_to_student($to, $subject, $message, true, $attachment, $serviceLabel);
+        $sent = (bool)($res['sent'] ?? false);
+        $msg = (string)($res['message'] ?? '');
     }
 
     // Traçabilité RG10/RG18 : enregistrer chaque relance e-mail dans historique_demande

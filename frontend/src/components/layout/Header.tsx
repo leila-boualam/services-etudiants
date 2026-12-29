@@ -53,7 +53,7 @@ export function Header() {
           </Link>
           <Link
             to="/admin/login"
-            className="rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500"
+            className="rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
           >
             Espace Admin / Services
           </Link>

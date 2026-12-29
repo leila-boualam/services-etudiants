@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import RequestTracker from "@/components/forms/RequestTracker";
 
 const RequestTracking = () => (
-  <main className="min-h-[calc(100vh-4rem)] bg-sky-50/70 py-12 dark:bg-[hsl(205,83%,8%)] sm:py-20">
+  <main className="min-h-[calc(100vh-4rem)] bg-sky-50/70 py-12 dark:bg-background sm:py-20">
     <div className="container max-w-4xl">
       <Link
         to="/"

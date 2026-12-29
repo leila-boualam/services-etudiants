@@ -78,15 +78,37 @@ SQL;
         }
     }
 
-    send_json([
-        'id' => (string)$account['id_compte'],
-        'email' => $account['email'],
-        'name' => $account['login'],
-        'firstName' => $account['prenom'],
-        'lastName' => $account['nom'],
-        'role' => $account['role'],
-        'serviceId' => $account['id_service'] ? (int)$account['id_service'] : null,
-        'serviceCode' => $account['service_code'],
-        'serviceName' => $account['nom_service'],
-    ]);
+    if (!in_array($account['role'], ['ADMIN', 'AGENT'], true)) {
+        send_error(LOGIN_ERROR_MESSAGE, 401);
+    }
+    if ($account['role'] === 'AGENT' && empty($account['id_service'])) {
+        send_error(LOGIN_ERROR_MESSAGE, 401);
+    }
+
+    session_regenerate_id(true);
+    $_SESSION['staff_id'] = (int)$account['id_compte'];
+    send_json(staff_account_payload($pdo, $account));
+}
+
+function handle_current_staff(PDO $pdo): void
+{
+    send_json(staff_account_payload($pdo, staff_require_account($pdo)));
+}
+
+function handle_logout(): void
+{
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', [
+            'expires' => time() - 42000,
+            'path' => $params['path'],
+            'domain' => $params['domain'],
+            'secure' => $params['secure'],
+            'httponly' => $params['httponly'],
+            'samesite' => $params['samesite'] ?? 'Lax',
+        ]);
+    }
+    session_destroy();
+    send_json(['ok' => true]);
 }

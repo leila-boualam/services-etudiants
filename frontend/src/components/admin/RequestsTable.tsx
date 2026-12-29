@@ -57,9 +57,9 @@ interface Criterion {
 }
 
 const statusColors = {
-  pending: "border-[#f2d27a] bg-[#fff4d6] text-[#9a6500]",
-  accepted: "border-[#b9e7ce] bg-[#e8f8ef] text-[#138a5b]",
-  rejected: "border-[#f2b9bf] bg-[#fde8ea] text-[#d22c3c]",
+  pending: "border-warning/40 bg-warning/10 text-warning",
+  accepted: "border-success/40 bg-success/10 text-success",
+  rejected: "border-destructive/40 bg-destructive/10 text-destructive",
 };
 
 const isStage = (request: DocumentRequest) => request.documentType === "convention_stage";
@@ -76,17 +76,6 @@ const formatSafeDate = (value?: Date | string | null, pattern = "dd MMM yyyy"): 
   if (Number.isNaN(date.getTime())) return "—";
   return format(date, pattern, { locale: fr });
 };
-
-async function getPdfResponseError(response: Response, fallback: string): Promise<string> {
-  const body = await response.text();
-  if (!body) return fallback;
-  try {
-    const errorData: { error?: string } = JSON.parse(body);
-    return errorData.error || fallback;
-  } catch {
-    return body;
-  }
-}
 
 function criteriaFor(request: DocumentRequest): Criterion[] {
   const criteria: Criterion[] = [
@@ -203,8 +192,8 @@ export function RequestsTable({
   const activeRequest = selectedRequest;
   const canProcessRequest = (request: DocumentRequest) =>
     currentAdmin?.role === "AGENT" &&
-    ((currentAdmin.serviceCode === "CONVENTION_STAGE" && isStage(request)) ||
-      (currentAdmin.serviceCode === "SCOLARITE" && !isStage(request)));
+    request.documentType !== "reclamation" &&
+    (currentAdmin.documentTypes?.includes(request.documentType) ?? false);
   const processable = activeRequest ? canProcessRequest(activeRequest) : false;
 
   const selectRequest = (request: DocumentRequest) => {
@@ -229,50 +218,49 @@ export function RequestsTable({
 
   const handleDownload = async (request: DocumentRequest, preview = false) => {
     const name = `document_${request.referenceNumber}.pdf`;
-    try {
-      const response = await fetch(getDocumentUrl(request.id, preview));
-      if (!response.ok) {
-        throw new Error(
-          await getPdfResponseError(
-            response,
-            `Impossible de générer le document (${response.status}).`,
-          ),
-        );
-      }
+    if (preview) {
+      try {
+        const response = await fetch(getDocumentUrl(request.id, true), {
+          credentials: "include",
+        });
+        if (!response.ok) {
+          let message = `Impossible de générer l'aperçu (${response.status}).`;
+          try {
+            const error = await response.json();
+            if (error?.error) message = error.error;
+          } catch {
+            // La réponse peut être une erreur texte ou HTML.
+          }
+          throw new Error(message);
+        }
 
-      const contentType = response.headers.get("content-type") || "";
-      if (!contentType.includes("application/pdf")) {
-        throw new Error("Le serveur n'a pas retourné un fichier PDF valide.");
-      }
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/pdf")) {
+          throw new Error("Le serveur n'a pas retourné un fichier PDF valide.");
+        }
 
-      const blob = await response.blob();
-      const nextUrl = URL.createObjectURL(blob);
-      if (preview) {
+        const blob = await response.blob();
+        const nextUrl = URL.createObjectURL(blob);
         setPreviewUrl((currentUrl) => {
           if (currentUrl) URL.revokeObjectURL(currentUrl);
           return nextUrl;
         });
         setPreviewRequest(request);
         setPreviewName(name);
-      } else {
-        const anchor = document.createElement("a");
-        anchor.href = nextUrl;
-        anchor.download = name;
-        anchor.style.display = "none";
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        window.setTimeout(() => URL.revokeObjectURL(nextUrl), 1000);
-        toast.success("Téléchargement du document lancé");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Impossible d'afficher l'aperçu PDF.");
       }
-    } catch (error) {
-      const fallback = preview
-        ? "Impossible d'afficher l'aperçu PDF."
-        : "Impossible de télécharger le PDF.";
-      const message = error instanceof Error ? error.message : fallback;
-      console.error("Erreur lors de la récupération du PDF:", error);
-      toast.error(message || fallback);
+      return;
     }
+
+    const anchor = document.createElement("a");
+    anchor.href = getDocumentUrl(request.id);
+    anchor.download = name;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    toast.success("Téléchargement du document lancé");
   };
 
   const openDecision = (kind: "accept" | "reject", request = activeRequest) => {
@@ -321,7 +309,6 @@ export function RequestsTable({
       const result = await updateRequestStatus(
         decisionRequest.id,
         status,
-        String(currentAdmin.id),
         decisionReason.trim() || undefined
       );
       await refreshHistory(decisionRequest);
@@ -340,13 +327,8 @@ export function RequestsTable({
       setDecision(null);
       setDecisionRequest(null);
       setDecisionReason("");
-    } catch (error) {
-      console.error("Erreur lors de l'enregistrement de la décision:", error);
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Impossible d'enregistrer cette décision.",
-      );
+    } catch {
+      toast.error("Impossible d'enregistrer cette décision.");
     } finally {
       setIsSubmitting(false);
     }
@@ -575,10 +557,10 @@ export function RequestsTable({
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-border bg-muted/40">
-                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-blue-600">Réf.</th>
-                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-blue-600">Étudiant</th>
-                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-blue-600">Document</th>
-                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-blue-600">État</th>
+                <th className="w-[120px] px-3 py-3 text-sm font-semibold text-primary">Réf.</th>
+                <th className="w-[150px] px-3 py-3 text-sm font-semibold text-primary">Étudiant</th>
+                <th className="w-[180px] px-3 py-3 text-sm font-semibold text-primary">Document</th>
+                <th className="w-[110px] px-3 py-3 text-sm font-semibold text-primary">État</th>
               </tr>
             </thead>
             <tbody>
@@ -642,12 +624,12 @@ export function RequestsTable({
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-border bg-muted/40">
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Réf.</th>
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Étudiant</th>
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Document</th>
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">Date</th>
-                <th className="px-3 py-3 text-sm font-semibold text-blue-600">État</th>
-                <th className="px-3 py-3 text-right text-sm font-semibold text-blue-600">Actions</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">Réf.</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">Étudiant</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">Document</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">Date</th>
+                <th className="px-3 py-3 text-sm font-semibold text-primary">État</th>
+                <th className="px-3 py-3 text-right text-sm font-semibold text-primary">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -721,8 +703,8 @@ export function RequestsTable({
   return (
     <>
       {currentAdmin?.role === "ADMIN" && (
-        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#c9d8f5] bg-muted/40 px-4 py-3 text-sm text-blue-600">
-          <ShieldAlert className="h-5 w-5 shrink-0 text-blue-600" />
+        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-primary/30 bg-muted/40 px-4 py-3 text-sm text-primary">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-primary" />
           <span>
             <strong>Supervision uniquement :</strong> lecture seule. Les décisions sont réservées au service compétent.
           </span>
@@ -795,9 +777,9 @@ export function RequestsTable({
                     <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
                       <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                         {isStage(request) ? (
-                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <Briefcase className="h-3.5 w-3.5 shrink-0 text-primary" />
                         ) : (
-                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-primary" />
                         )}
                         <span className="truncate">
                           {documentTypeLabels[request.documentType]}
@@ -809,7 +791,7 @@ export function RequestsTable({
                         <ChevronRight
                           className={cn(
                             "h-3.5 w-3.5 transition-transform",
-                            isSelected ? "translate-x-0.5 text-blue-600" : "text-muted-foreground group-hover:translate-x-0.5"
+                            isSelected ? "translate-x-0.5 text-primary" : "text-muted-foreground group-hover:translate-x-0.5"
                           )}
                         />
                       </div>
@@ -876,9 +858,9 @@ export function RequestsTable({
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1 font-medium text-foreground">
                         {isStage(activeRequest) ? (
-                          <Briefcase className="h-3.5 w-3.5 text-blue-600" />
+                          <Briefcase className="h-3.5 w-3.5 text-primary" />
                         ) : (
-                          <FileText className="h-3.5 w-3.5 text-blue-600" />
+                          <FileText className="h-3.5 w-3.5 text-primary" />
                         )}
                         {documentTypeLabels[activeRequest.documentType]}
                       </span>
@@ -897,7 +879,7 @@ export function RequestsTable({
                 {/* 2. Section Informations de l'étudiant */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-primary">
                       <User className="h-4 w-4" />
                     </div>
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
@@ -919,7 +901,7 @@ export function RequestsTable({
                 {/* 3. Section Détails spécifiques de la demande */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-primary">
                       {isStage(activeRequest) ? (
                         <Briefcase className="h-4 w-4" />
                       ) : (
@@ -947,7 +929,7 @@ export function RequestsTable({
                 <section className="rounded-xl border border-border bg-muted/40 p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/10 text-primary">
                         <FileCheck2 className="h-4 w-4" />
                       </div>
                       <div>
@@ -1077,7 +1059,7 @@ export function RequestsTable({
                 {/* 6. Chronologie de la demande */}
                 <section className="space-y-3 pt-1">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 text-primary">
                       <History className="h-4 w-4" />
                     </div>
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-foreground">
@@ -1114,7 +1096,7 @@ export function RequestsTable({
                               aria-hidden="true"
                               className={cn(
                                 "absolute -left-[25px] top-4 h-3 w-3 rounded-full border-2 border-background",
-                                deliveryFailed ? "bg-destructive" : "bg-blue-600"
+                                deliveryFailed ? "bg-rose-700" : "bg-blue-600"
                               )}
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2">
