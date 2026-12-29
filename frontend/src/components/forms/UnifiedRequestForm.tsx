@@ -204,17 +204,14 @@ const extendedSchema = baseSchema
       data.stageStartDate,
       getRequiredStageMonths(stageType),
     );
-    const exactDuration = stageType === "PFA" || stageType === "PFE";
-    const validDuration = exactDuration
-      ? data.stageEndDate === requiredEndDate
-      : data.stageEndDate >= requiredEndDate;
+    const validDuration = data.stageEndDate >= requiredEndDate;
 
     if (!validDuration) {
       const message =
         stageType === "PFE"
-          ? "Un PFE doit durer exactement 6 mois calendaires."
+          ? "Un PFE doit durer au moins 6 mois calendaires."
           : stageType === "PFA"
-            ? "Un PFA doit durer exactement 2 mois calendaires."
+            ? "Un PFA doit durer au moins 2 mois calendaires."
             : "La durée minimale d'un stage est d'un mois calendaire.";
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -307,8 +304,6 @@ export function UnifiedRequestForm({
   const stageEndDateMin = stageStartDate
     ? addCalendarMonths(stageStartDate, getRequiredStageMonths(stageType))
     : undefined;
-  const stageEndDateMax =
-    stageType === "PFA" || stageType === "PFE" ? stageEndDateMin : undefined;
   const availableSemesters = getSemestersForLevel(verifiedStudent?.niveau);
   const claimableDemands = studentDemands.filter((demand) => demand.claim.allowed);
   const selectedDemand = claimableDemands.find(
@@ -1085,7 +1080,6 @@ export function UnifiedRequestForm({
                       <Input
                         type="date"
                         min={stageEndDateMin}
-                        max={stageEndDateMax}
                         {...register("stageEndDate")}
                       />
                       {errors.stageEndDate && (
@@ -1106,7 +1100,7 @@ export function UnifiedRequestForm({
                   </div>
                   <p className="text-xs text-muted-foreground">
                     Début au plus tôt aujourd'hui. Durée minimale : 1 mois ;
-                    PFA : exactement 2 mois ; PFE : exactement 6 mois.
+                    PFA : 2 mois ; PFE : 6 mois.
                   </p>
 
                   <div className="space-y-2">

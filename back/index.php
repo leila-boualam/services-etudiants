@@ -289,8 +289,8 @@ function handle_create_request(PDO $pdo): void
         }
         if (!stage_dates_match_duration($stageType, $startDate, $endDate)) {
             $durationMessage = match ($stageType) {
-                'PFE' => 'Un PFE doit durer exactement 6 mois calendaires.',
-                'PFA' => 'Un PFA doit durer exactement 2 mois calendaires.',
+                'PFE' => 'Un PFE doit durer au moins 6 mois calendaires.',
+                'PFA' => 'Un PFA doit durer au moins 2 mois calendaires.',
                 default => 'La durée minimale d’un stage est d’un mois calendaire.',
             };
             send_error($durationMessage, 400);

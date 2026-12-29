@@ -26,19 +26,27 @@ expect(
 );
 expect(
     stage_dates_match_duration('PFA', $jan31, new DateTimeImmutable('2025-03-31')),
-    'A PFA with exactly two calendar months should be accepted.'
+    'A PFA with two calendar months should be accepted.'
 );
 expect(
     !stage_dates_match_duration('PFA', $jan31, new DateTimeImmutable('2025-03-30')),
-    'A PFA with a duration other than exactly two calendar months should be rejected.'
+    'A PFA shorter than two calendar months should be rejected.'
+);
+expect(
+    stage_dates_match_duration('PFA', $jan31, new DateTimeImmutable('2025-04-30')),
+    'A PFA longer than two calendar months should be accepted.'
 );
 expect(
     stage_dates_match_duration('PFE', $jan31, new DateTimeImmutable('2025-07-31')),
-    'A PFE with exactly six calendar months should be accepted.'
+    'A PFE with six calendar months should be accepted.'
 );
 expect(
-    !stage_dates_match_duration('PFE', $jan31, new DateTimeImmutable('2025-08-01')),
-    'A PFE with a duration other than exactly six calendar months should be rejected.'
+    !stage_dates_match_duration('PFE', $jan31, new DateTimeImmutable('2025-06-30')),
+    'A PFE shorter than six calendar months should be rejected.'
+);
+expect(
+    stage_dates_match_duration('PFE', $jan31, new DateTimeImmutable('2025-08-01')),
+    'A PFE longer than six calendar months should be accepted.'
 );
 expect(
     !stage_start_date_is_allowed(new DateTimeImmutable('2025-01-30'), new DateTimeImmutable('2025-01-31')),
