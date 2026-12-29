@@ -125,6 +125,10 @@ switch (true) {
         handle_get_requests($pdo);
         break;
 
+    case $path === '/api/requests/track' && $method === 'GET':
+        handle_track_request($pdo);
+        break;
+
     case $path === '/api/requests' && $method === 'POST':
         handle_create_request($pdo);
         break;
