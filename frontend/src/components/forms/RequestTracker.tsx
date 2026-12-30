@@ -94,6 +94,11 @@ const RequestTracker = () => {
             <Input
               id="request-reference"
               placeholder="Ex. : REQ-2026-0412"
+              name="request-tracking-reference"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
               value={referenceNumber}
               onChange={(e) => {
                 setReferenceNumber(e.target.value);

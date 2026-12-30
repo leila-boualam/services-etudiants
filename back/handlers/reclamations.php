@@ -520,9 +520,13 @@ function handle_get_student_demands(PDO $pdo): void
     $stmt = $pdo->prepare(<<<SQL
 SELECT d.id_demande, d.numero_reference, d.type_document, d.statut, d.date_demande,
        DATEDIFF(CURDATE(), DATE(d.date_demande)) AS age_jours,
+       rn.semestre AS demande_semestre,
+       ar.annee_universitaire AS demande_annee,
        r.numero_reference AS rec_ref, r.nature AS rec_nature, r.statut AS rec_statut,
        r.resultat AS rec_resultat, r.reponse AS rec_reponse, r.date_reclamation AS rec_date
 FROM demande d
+LEFT JOIN releve_notes rn ON rn.id_demande = d.id_demande
+LEFT JOIN attestation_reussite ar ON ar.id_demande = d.id_demande
 LEFT JOIN reclamation r ON r.id_demande = d.id_demande
 WHERE d.id_etudiant = :etu
 ORDER BY d.date_demande DESC
@@ -541,6 +545,8 @@ SQL);
             'documentType' => $doc,
             'status' => map_status($r['statut']),
             'date' => $r['date_demande'],
+            'semester' => $r['demande_semestre'] !== null ? (string)$r['demande_semestre'] : null,
+            'academicYear' => $r['demande_annee'] !== null ? (string)$r['demande_annee'] : null,
             'label' => $r['numero_reference'] . ' - ' . document_type_label($doc) . ' (' . $r['statut'] . ')',
             'claim' => $claim,
             'complaint' => $hasComplaint ? [

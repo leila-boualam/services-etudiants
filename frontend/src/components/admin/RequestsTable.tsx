@@ -90,6 +90,12 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
       { id: "overlap", label: "Aucun chevauchement de stage détecté", source: "Auto", checked: request.hasOverlap !== true },
       { id: "duration", label: "Durée du stage conforme", source: "Auto", checked: request.stageDurationValid !== false }
     );
+    criteria.splice(2, 0, {
+      id: "insurance",
+      label: "Assurance étudiante réglée",
+      source: "Auto",
+      checked: request.student.assurancePayee !== false,
+    });
     const requiredStageFields = [
       request.companyName,
       request.companyAddress,
@@ -103,13 +109,6 @@ function criteriaFor(request: DocumentRequest): Criterion[] {
       label: "Informations de la convention de stage présentes",
       source: "Auto",
       checked: requiredStageFields.every((value) => Boolean(value?.trim())),
-    });
-  } else {
-    criteria.splice(2, 0, {
-      id: "insurance",
-      label: "Assurance étudiante réglée",
-      source: "Auto",
-      checked: request.student.assurancePayee !== false,
     });
   }
   return criteria;

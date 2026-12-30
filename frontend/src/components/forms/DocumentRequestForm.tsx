@@ -169,6 +169,7 @@ export function DocumentRequestForm() {
               <Input
                 id="email"
                 type="email"
+                autoComplete="email"
                 placeholder="votre.email@etu.univ.ma"
                 {...register("email")}
                 className={errors.email ? "border-destructive" : ""}
