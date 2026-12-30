@@ -214,7 +214,7 @@ export function ComplaintForm() {
             <input
               id="email"
               type="email"
-              autoComplete="off"
+              autoComplete="email"
               placeholder="prenom.nom@etu.uae.ac.ma"
               {...register("email")}
               className={`${INP} ${errors.email ? INP_ERR : ""}`}

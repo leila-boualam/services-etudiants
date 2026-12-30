@@ -522,6 +522,8 @@ export interface StudentDemand {
   documentType: string;
   status: string;
   date: string;
+  semester?: string | null;
+  academicYear?: string | null;
   label: string;
   claim: {
     allowed: boolean;

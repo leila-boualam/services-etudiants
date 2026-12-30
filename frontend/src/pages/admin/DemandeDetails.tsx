@@ -14,7 +14,7 @@ export default function AdminDemandeDetails() {
 
   useEffect(() => {
     if (request && request.status !== "pending") {
-      navigate("/admin/historique", { replace: true });
+      navigate("/admin/demandes", { replace: true });
     }
   }, [request, navigate]);
 

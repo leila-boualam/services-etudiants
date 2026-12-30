@@ -105,6 +105,30 @@ const stageTypeLabels: Record<StageType, string> = {
   PFE: "Projet de Fin d'Études (PFE)",
 };
 
+const STUDENT_PROFILE_STORAGE_KEY = "student-profile";
+
+function loadStoredStudentProfile(): Partial<FormData> {
+  try {
+    const stored = JSON.parse(localStorage.getItem(STUDENT_PROFILE_STORAGE_KEY) ?? "{}");
+    if (!stored || typeof stored !== "object") return {};
+    return {
+      email: typeof stored.email === "string" ? stored.email : undefined,
+      apogee: typeof stored.apogee === "string" ? stored.apogee : undefined,
+      cin: typeof stored.cin === "string" ? stored.cin : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function storeStudentProfile(profile: { email?: string; apogee?: string; cin?: string }) {
+  try {
+    localStorage.setItem(STUDENT_PROFILE_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // Le formulaire reste utilisable si le navigateur bloque le stockage local.
+  }
+}
+
 const baseSchema = z.object({
   email: z.string().email("Format d'email invalide"),
   apogee: z
@@ -318,6 +342,7 @@ export function UnifiedRequestForm({
   } = useForm<FormData>({
     resolver: zodResolver(extendedSchema),
     defaultValues: {
+      ...loadStoredStudentProfile(),
       documentType: initialDocumentType,
       stageType: "Technique",
       nature: "Retard",
@@ -341,6 +366,36 @@ export function UnifiedRequestForm({
     : undefined;
   const availableSemesters = getSemestersForLevel(verifiedStudent?.niveau);
   const claimableDemands = studentDemands.filter((demand) => demand.claim.allowed);
+  const blockedDocumentTypes = new Set(
+    studentDemands
+      .filter((demand) => demand.status === "pending")
+      .filter(
+        (demand) =>
+          demand.documentType !== "releve_notes" &&
+          demand.documentType !== "attestation_reussite",
+      )
+      .map((demand) => demand.documentType),
+  );
+  const blockedSemesters = new Set(
+    studentDemands
+      .filter(
+        (demand) =>
+          demand.status === "pending" &&
+          demand.documentType === "releve_notes",
+      )
+      .map((demand) => demand.semester)
+      .filter((semester): semester is string => Boolean(semester)),
+  );
+  const blockedAcademicYears = new Set(
+    studentDemands
+      .filter(
+        (demand) =>
+          demand.status === "pending" &&
+          demand.documentType === "attestation_reussite",
+      )
+      .map((demand) => demand.academicYear)
+      .filter((year): year is string => Boolean(year)),
+  );
   const selectedDemand = claimableDemands.find(
     (demand) => demand.referenceNumber === relatedRequestNumber,
   );
@@ -422,7 +477,7 @@ export function UnifiedRequestForm({
   useEffect(() => {
     let cancelled = false;
 
-    if (!verifiedStudent || documentType !== "reclamation") {
+    if (!verifiedStudent) {
       setStudentDemands([]);
       setIsLoadingStudentDemands(false);
       setValue("relatedRequestNumber", "");
@@ -452,7 +507,7 @@ export function UnifiedRequestForm({
     return () => {
       cancelled = true;
     };
-  }, [verifiedStudent, documentType, setValue]);
+  }, [verifiedStudent, setValue]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -507,6 +562,11 @@ export function UnifiedRequestForm({
             "Votre réclamation a été enregistrée avec succès. Vous recevrez une notification par email dès traitement.",
         });
       } else {
+        storeStudentProfile({
+          email: data.email,
+          apogee: data.apogee,
+          cin: data.cin,
+        });
         await addRequest({
           studentId: String(verifiedStudent.id),
           student: verifiedStudent,
@@ -550,6 +610,7 @@ export function UnifiedRequestForm({
       }
 
       reset({
+        ...loadStoredStudentProfile(),
         documentType: initialDocumentType,
         stageType: "Technique",
         nature: "Retard",
@@ -650,6 +711,7 @@ export function UnifiedRequestForm({
                 <Input
                   id="email"
                   type="email"
+                  autoComplete="email"
                   placeholder="prenom.nom@etu.uae.ac.ma"
                   {...register("email")}
                   className={
@@ -759,8 +821,18 @@ export function UnifiedRequestForm({
                   <SelectContent className="bg-popover z-50">
                     {Object.entries(documentTypeLabels).map(
                       ([value, label]) => (
-                        <SelectItem key={value} value={value}>
+                        <SelectItem
+                          key={value}
+                          value={value}
+                          disabled={
+                            value !== "reclamation" &&
+                            blockedDocumentTypes.has(value)
+                          }
+                        >
                           {label}
+                          {value !== "reclamation" &&
+                            blockedDocumentTypes.has(value) &&
+                            " — demande en cours"}
                         </SelectItem>
                       ),
                     )}
@@ -896,13 +968,33 @@ export function UnifiedRequestForm({
                       <SelectContent className="bg-popover z-50">
                         {studentHistory.length > 0
                           ? studentHistory.map((h) => (
-                              <SelectItem key={h.year} value={h.year}>
+                              <SelectItem
+                                key={h.year}
+                                value={h.year}
+                                disabled={
+                                  documentType === "attestation_reussite" &&
+                                  blockedAcademicYears.has(h.year)
+                                }
+                              >
                                 {h.year}
+                                {documentType === "attestation_reussite" &&
+                                  blockedAcademicYears.has(h.year) &&
+                                  " — demande en cours"}
                               </SelectItem>
                             ))
                           : academicYears.map((year) => (
-                              <SelectItem key={year} value={year}>
+                              <SelectItem
+                                key={year}
+                                value={year}
+                                disabled={
+                                  documentType === "attestation_reussite" &&
+                                  blockedAcademicYears.has(year)
+                                }
+                              >
                                 {year}
+                                {documentType === "attestation_reussite" &&
+                                  blockedAcademicYears.has(year) &&
+                                  " — demande en cours"}
                               </SelectItem>
                             ))}
                       </SelectContent>
@@ -922,8 +1014,13 @@ export function UnifiedRequestForm({
                         </SelectTrigger>
                         <SelectContent className="bg-popover z-50">
                           {availableSemesters.map((sem) => (
-                            <SelectItem key={sem} value={sem}>
+                            <SelectItem
+                              key={sem}
+                              value={sem}
+                              disabled={blockedSemesters.has(sem)}
+                            >
                               {sem}
+                              {blockedSemesters.has(sem) && " — demande en cours"}
                             </SelectItem>
                           ))}
                         </SelectContent>

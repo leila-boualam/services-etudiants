@@ -335,12 +335,71 @@ function handle_create_request(PDO $pdo): void
 
     $pdo->beginTransaction();
     try {
-        if ($docType === 'convention_stage') {
-            $stmtLockStudent = $pdo->prepare(
-                'SELECT id_etudiant FROM etudiant WHERE id_etudiant = :studentId FOR UPDATE'
-            );
-            $stmtLockStudent->execute([':studentId' => $input['studentId']]);
+        $stmtLockStudent = $pdo->prepare(
+            'SELECT id_etudiant FROM etudiant WHERE id_etudiant = :studentId FOR UPDATE'
+        );
+        $stmtLockStudent->execute([':studentId' => $input['studentId']]);
 
+        if ($docType === 'releve_notes') {
+            $stmtPendingRequest = $pdo->prepare(
+                'SELECT d.id_demande
+                 FROM demande d
+                 INNER JOIN releve_notes rn ON rn.id_demande = d.id_demande
+                 WHERE d.id_etudiant = :studentId
+                   AND d.type_document = :documentType
+                   AND rn.semestre = :semester
+                   AND d.statut NOT IN ("Traitée", "Refusée", "accepted", "rejected")
+                 LIMIT 1'
+            );
+            $stmtPendingRequest->execute([
+                ':studentId' => $input['studentId'],
+                ':documentType' => $docType,
+                ':semester' => $semester,
+            ]);
+        } elseif ($docType === 'attestation_reussite') {
+            $stmtPendingRequest = $pdo->prepare(
+                'SELECT d.id_demande
+                 FROM demande d
+                 INNER JOIN attestation_reussite ar ON ar.id_demande = d.id_demande
+                 WHERE d.id_etudiant = :studentId
+                   AND d.type_document = :documentType
+                   AND ar.annee_universitaire = :academicYear
+                   AND d.statut NOT IN ("Traitée", "Refusée", "accepted", "rejected")
+                 LIMIT 1'
+            );
+            $stmtPendingRequest->execute([
+                ':studentId' => $input['studentId'],
+                ':documentType' => $docType,
+                ':academicYear' => $input['academicYear'] ?? ((string)(date('Y') - 1) . '-' . date('Y')),
+            ]);
+        } else {
+            $stmtPendingRequest = $pdo->prepare(
+                'SELECT id_demande
+                 FROM demande
+                 WHERE id_etudiant = :studentId
+                   AND type_document = :documentType
+                   AND statut NOT IN ("Traitée", "Refusée", "accepted", "rejected")
+                 LIMIT 1'
+            );
+            $stmtPendingRequest->execute([
+                ':studentId' => $input['studentId'],
+                ':documentType' => $docType,
+            ]);
+        }
+        if ($stmtPendingRequest->fetchColumn() !== false) {
+            $pdo->rollBack();
+            send_error(
+                $docType === 'releve_notes'
+                    ? 'Une demande de relevé de notes pour ce semestre est déjà en cours de traitement.'
+                    : ($docType === 'attestation_reussite'
+                        ? 'Une attestation de réussite pour cette année universitaire est déjà en cours de traitement.'
+                        : 'Une demande du même type est déjà en cours de traitement.')
+                ,
+                409
+            );
+        }
+
+        if ($docType === 'convention_stage') {
             $stmtOverlap = $pdo->prepare('
                 SELECT COUNT(*)
                 FROM convention_stage cs
